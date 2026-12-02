@@ -1,0 +1,75 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Outfit', system-ui, -apple-system, sans-serif;
+    --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    font-size: 17px;
+    line-height: 1.55;
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Focus ring claro y visible para accesibilidad */
+  *:focus-visible {
+    outline: 3px solid #2D6A4F;
+    outline-offset: 2px;
+  }
+}
+
+/* Modo Lectura Grande / Vista Simple para adultos mayores */
+.vista-grande {
+  font-size: 20px;
+  line-height: 1.65;
+}
+
+.vista-grande .nido-title {
+  font-size: 2rem;
+  line-height: 1.25;
+}
+
+.vista-grande .nido-subtitle {
+  font-size: 1.35rem;
+  line-height: 1.4;
+}
+
+.vista-grande .nido-body {
+  font-size: 1.15rem;
+  line-height: 1.65;
+}
+
+.vista-grande .nido-meta {
+  font-size: 1rem;
+}
+
+.vista-grande .nido-btn {
+  min-height: 56px;
+  font-size: 1.125rem;
+  padding-top: 0.875rem;
+  padding-bottom: 0.875rem;
+}
+
+.vista-grande .nido-card {
+  padding: 1.75rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
