@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="112" fill="#2D6A4F" />
+  <rect x="28" y="28" width="456" height="456" rx="92" fill="none" stroke="#FBF9F5" stroke-opacity="0.14" stroke-width="6" />
+  <!-- Casa / Nido -->
+  <path
+    d="M116 244 L256 124 L396 244 V380 C396 396 383 408 368 408 H144 C129 408 116 396 116 380 Z"
+    fill="#FBF9F5"
+  />
+  <!-- Techo acento cálido -->
+  <path
+    d="M92 252 L256 112 L420 252"
+    fill="none"
+    stroke="#E6B87A"
+    stroke-width="26"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <!-- Corazón / hogar cálido interior -->
+  <path
+    d="M256 356 C256 356 202 322 202 284 C202 266 216 254 232 254 C243 254 252 260 256 268 C260 260 269 254 280 254 C296 254 310 266 310 284 C310 322 256 356 256 356 Z"
+    fill="#B46916"
+  />
+</svg>
