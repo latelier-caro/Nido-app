@@ -1,0 +1,6 @@
+{
+  "name": "Nido — Organización Familiar",
+  "description": "Aplicación web ultra intuitiva y accesible para la organización integral de la familia: traslados, calendario, turnos médicos, listas y tareas del hogar.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

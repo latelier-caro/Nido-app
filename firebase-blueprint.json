@@ -1,0 +1,150 @@
+{
+  "entities": {
+    "Family": {
+      "title": "Family",
+      "description": "Cuenta familiar compartida de Nido",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "name", "email", "createdAt"]
+    },
+    "FamilyMember": {
+      "title": "FamilyMember",
+      "description": "Perfil individual dentro de la familia",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "familyId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "relation": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "role": { "type": "string", "enum": ["admin", "child"] },
+        "avatarUrl": { "type": "string", "maxLength": 80000 },
+        "color": { "type": "string", "enum": ["sage", "blue", "amber", "plum", "teal"] },
+        "largeView": { "type": "boolean" },
+        "pinEnabled": { "type": "boolean" },
+        "pinCode": { "type": "string", "maxLength": 4, "pattern": "^[0-9]{4}$" },
+        "birthDate": { "type": "string", "maxLength": 20 }
+      },
+      "required": ["id", "familyId", "name", "relation", "role", "color", "largeView", "pinEnabled", "pinCode"]
+    },
+    "AdultAvailability": {
+      "title": "AdultAvailability",
+      "description": "Disponibilidad horaria diaria de un adulto",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "familyId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberId": { "type": "string", "maxLength": 128 },
+        "date": { "type": "string", "maxLength": 20 },
+        "slots": { "type": "object" }
+      },
+      "required": ["id", "familyId", "memberId", "date", "slots"]
+    },
+    "TransportItem": {
+      "title": "TransportItem",
+      "description": "Traslado familiar programado",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "familyId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "forMemberId": { "type": "string", "maxLength": 128 },
+        "assignedToId": { "type": "string", "maxLength": 128 },
+        "date": { "type": "string", "maxLength": 20 },
+        "time": { "type": "string", "maxLength": 10 },
+        "slot": { "type": "string", "enum": ["manana", "tarde", "noche"] },
+        "location": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "completed": { "type": "boolean" }
+      },
+      "required": ["id", "familyId", "title", "forMemberId", "date", "time", "slot", "location", "completed"]
+    },
+    "FamilyEvent": {
+      "title": "FamilyEvent",
+      "description": "Evento del calendario o cumpleaños familiar",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "familyId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "date": { "type": "string", "maxLength": 20 },
+        "time": { "type": "string", "maxLength": 10 },
+        "memberId": { "type": "string", "maxLength": 128 },
+        "category": { "type": "string", "enum": ["familia", "colegio", "cumpleanos", "actividad"] },
+        "location": { "type": "string", "maxLength": 200 },
+        "notes": { "type": "string", "maxLength": 400 }
+      },
+      "required": ["id", "familyId", "title", "date", "memberId", "category"]
+    },
+    "MedicalAppointment": {
+      "title": "MedicalAppointment",
+      "description": "Turno médico con recordatorio y acompañante",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "familyId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "patientId": { "type": "string", "maxLength": 128 },
+        "doctorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "specialty": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "date": { "type": "string", "maxLength": 20 },
+        "time": { "type": "string", "maxLength": 10 },
+        "address": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "companionId": { "type": "string", "maxLength": 128 },
+        "importantReminder": { "type": "string", "maxLength": 400 }
+      },
+      "required": ["id", "familyId", "patientId", "doctorName", "specialty", "date", "time", "address"]
+    },
+    "ListItem": {
+      "title": "ListItem",
+      "description": "Ítem de supermercado o idea de regalo",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "familyId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "listType": { "type": "string", "enum": ["shopping", "gift"] },
+        "name": { "type": "string", "maxLength": 140 },
+        "category": { "type": "string", "maxLength": 60 },
+        "checked": { "type": "boolean" },
+        "addedById": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "recipientId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 140 },
+        "occasion": { "type": "string", "maxLength": 80 },
+        "budget": { "type": "number" },
+        "status": { "type": "string", "enum": ["idea", "comprado"] },
+        "buyerId": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 400 }
+      },
+      "required": ["id", "familyId", "listType", "addedById"]
+    },
+    "HouseholdTask": {
+      "title": "HouseholdTask",
+      "description": "Tarea diaria o semanal de la casa",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "familyId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "frequency": { "type": "string", "enum": ["diaria", "semanal"] },
+        "assignedToId": { "type": "string", "maxLength": 128 },
+        "completed": { "type": "boolean" },
+        "dueLabel": { "type": "string", "maxLength": 80 }
+      },
+      "required": ["id", "familyId", "title", "frequency", "assignedToId", "completed"]
+    }
+  },
+  "firestore": {
+    "/families/{familyId}": { "schema": "Family", "description": "Datos generales del hogar" },
+    "/members/{memberId}": { "schema": "FamilyMember", "description": "Perfiles de integrantes y roles" },
+    "/availability/{availabilityId}": { "schema": "AdultAvailability", "description": "Disponibilidad horaria de adultos" },
+    "/transports/{transportId}": { "schema": "TransportItem", "description": "Traslados y quién lleva o busca" },
+    "/events/{eventId}": { "schema": "FamilyEvent", "description": "Calendario familiar y cumpleaños" },
+    "/medicalAppointments/{appointmentId}": { "schema": "MedicalAppointment", "description": "Turnos médicos y recordatorios" },
+    "/lists/{itemId}": { "schema": "ListItem", "description": "Lista de supermercado y regalos" },
+    "/tasks/{taskId}": { "schema": "HouseholdTask", "description": "Tareas diarias y semanales de la casa" }
+  }
+}

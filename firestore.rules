@@ -1,0 +1,217 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isFamilyOwner(familyId) {
+      return isSignedIn() && request.auth.uid == familyId;
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidNullableId(data, field) {
+      return !(field in data) || data[field] == null || isValidId(data[field]);
+    }
+
+    function isValidFamily(data) {
+      return data.keys().hasAll(['id', 'name', 'email', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'name', 'email', 'createdAt']) &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.email is string && data.email.size() <= 200 &&
+        data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidMember(data) {
+      return data.keys().hasAll(['id', 'familyId', 'name', 'relation', 'role', 'color', 'largeView', 'pinEnabled', 'pinCode']) &&
+        data.keys().hasOnly(['id', 'familyId', 'name', 'relation', 'role', 'avatarUrl', 'color', 'largeView', 'pinEnabled', 'pinCode', 'birthDate']) &&
+        isValidId(data.id) &&
+        isValidId(data.familyId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.relation is string && data.relation.size() >= 1 && data.relation.size() <= 50 &&
+        data.role in ['admin', 'child'] &&
+        data.color in ['sage', 'blue', 'amber', 'plum', 'teal'] &&
+        data.largeView is bool &&
+        data.pinEnabled is bool &&
+        data.pinCode is string && data.pinCode.size() == 4 && data.pinCode.matches('^[0-9]{4}$') &&
+        isValidOptionalString(data, 'avatarUrl', 80000) &&
+        isValidOptionalString(data, 'birthDate', 20);
+    }
+
+    function isValidAvailability(data) {
+      return data.keys().hasAll(['id', 'familyId', 'memberId', 'date', 'slots']) &&
+        data.keys().hasOnly(['id', 'familyId', 'memberId', 'date', 'slots']) &&
+        isValidId(data.id) &&
+        isValidId(data.familyId) &&
+        isValidId(data.memberId) &&
+        data.date is string && data.date.size() <= 20 &&
+        data.slots is map &&
+        data.slots.keys().hasAll(['manana', 'tarde', 'noche']) &&
+        data.slots.keys().hasOnly(['manana', 'tarde', 'noche']) &&
+        data.slots.manana is bool &&
+        data.slots.tarde is bool &&
+        data.slots.noche is bool;
+    }
+
+    function isValidTransport(data) {
+      return data.keys().hasAll(['id', 'familyId', 'title', 'forMemberId', 'date', 'time', 'slot', 'location', 'completed']) &&
+        data.keys().hasOnly(['id', 'familyId', 'title', 'forMemberId', 'assignedToId', 'date', 'time', 'slot', 'location', 'notes', 'completed']) &&
+        isValidId(data.id) &&
+        isValidId(data.familyId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        isValidId(data.forMemberId) &&
+        isValidNullableId(data, 'assignedToId') &&
+        data.date is string && data.date.size() <= 20 &&
+        data.time is string && data.time.size() <= 10 &&
+        data.slot in ['manana', 'tarde', 'noche'] &&
+        data.location is string && data.location.size() >= 1 && data.location.size() <= 200 &&
+        isValidOptionalString(data, 'notes', 400) &&
+        data.completed is bool;
+    }
+
+    function isValidEvent(data) {
+      return data.keys().hasAll(['id', 'familyId', 'title', 'date', 'memberId', 'category']) &&
+        data.keys().hasOnly(['id', 'familyId', 'title', 'date', 'time', 'memberId', 'category', 'location', 'notes']) &&
+        isValidId(data.id) &&
+        isValidId(data.familyId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.date is string && data.date.size() <= 20 &&
+        isValidOptionalString(data, 'time', 10) &&
+        isValidId(data.memberId) &&
+        data.category in ['familia', 'colegio', 'cumpleanos', 'actividad'] &&
+        isValidOptionalString(data, 'location', 200) &&
+        isValidOptionalString(data, 'notes', 400);
+    }
+
+    function isValidMedicalAppointment(data) {
+      return data.keys().hasAll(['id', 'familyId', 'patientId', 'doctorName', 'specialty', 'date', 'time', 'address']) &&
+        data.keys().hasOnly(['id', 'familyId', 'patientId', 'doctorName', 'specialty', 'date', 'time', 'address', 'companionId', 'importantReminder']) &&
+        isValidId(data.id) &&
+        isValidId(data.familyId) &&
+        isValidId(data.patientId) &&
+        data.doctorName is string && data.doctorName.size() >= 1 && data.doctorName.size() <= 120 &&
+        data.specialty is string && data.specialty.size() >= 1 && data.specialty.size() <= 120 &&
+        data.date is string && data.date.size() <= 20 &&
+        data.time is string && data.time.size() <= 10 &&
+        data.address is string && data.address.size() >= 1 && data.address.size() <= 240 &&
+        isValidNullableId(data, 'companionId') &&
+        isValidOptionalString(data, 'importantReminder', 400);
+    }
+
+    function isValidListItem(data) {
+      return data.keys().hasAll(['id', 'familyId', 'listType', 'addedById']) &&
+        data.keys().hasOnly(['id', 'familyId', 'listType', 'name', 'category', 'checked', 'addedById', 'createdAt', 'recipientId', 'title', 'occasion', 'budget', 'status', 'buyerId', 'notes']) &&
+        isValidId(data.id) &&
+        isValidId(data.familyId) &&
+        data.listType in ['shopping', 'gift'] &&
+        isValidId(data.addedById) &&
+        isValidOptionalString(data, 'name', 140) &&
+        isValidOptionalString(data, 'category', 60) &&
+        (!('checked' in data) || data.checked is bool) &&
+        isValidOptionalString(data, 'createdAt', 64) &&
+        isValidNullableId(data, 'recipientId') &&
+        isValidOptionalString(data, 'title', 140) &&
+        isValidOptionalString(data, 'occasion', 80) &&
+        (!('budget' in data) || data.budget is number) &&
+        (!('status' in data) || data.status in ['idea', 'comprado']) &&
+        isValidNullableId(data, 'buyerId') &&
+        isValidOptionalString(data, 'notes', 400);
+    }
+
+    function isValidTask(data) {
+      return data.keys().hasAll(['id', 'familyId', 'title', 'frequency', 'assignedToId', 'completed']) &&
+        data.keys().hasOnly(['id', 'familyId', 'title', 'frequency', 'assignedToId', 'completed', 'dueLabel']) &&
+        isValidId(data.id) &&
+        isValidId(data.familyId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.frequency in ['diaria', 'semanal'] &&
+        isValidId(data.assignedToId) &&
+        data.completed is bool &&
+        isValidOptionalString(data, 'dueLabel', 80);
+    }
+
+    match /families/{familyId} {
+      allow get: if isValidId(familyId) && isFamilyOwner(familyId);
+      allow list: if isSignedIn() && resource.data.id == request.auth.uid;
+      allow create: if isValidId(familyId) && isFamilyOwner(familyId) && isValidFamily(incoming()) && incoming().id == familyId;
+      allow update: if isValidId(familyId) && isFamilyOwner(familyId) && isValidFamily(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(familyId) && isFamilyOwner(familyId);
+    }
+
+    match /members/{memberId} {
+      allow get: if isValidId(memberId) && isFamilyOwner(existing().familyId);
+      allow list: if isSignedIn() && resource.data.familyId == request.auth.uid;
+      allow create: if isValidId(memberId) && isFamilyOwner(incoming().familyId) && isValidMember(incoming()) && incoming().id == memberId;
+      allow update: if isValidId(memberId) && isFamilyOwner(existing().familyId) && isValidMember(incoming()) && incoming().familyId == existing().familyId && incoming().id == existing().id;
+      allow delete: if isValidId(memberId) && isFamilyOwner(existing().familyId);
+    }
+
+    match /availability/{availabilityId} {
+      allow get: if isValidId(availabilityId) && isFamilyOwner(existing().familyId);
+      allow list: if isSignedIn() && resource.data.familyId == request.auth.uid;
+      allow create: if isValidId(availabilityId) && isFamilyOwner(incoming().familyId) && isValidAvailability(incoming()) && incoming().id == availabilityId;
+      allow update: if isValidId(availabilityId) && isFamilyOwner(existing().familyId) && isValidAvailability(incoming()) && incoming().familyId == existing().familyId && incoming().id == existing().id;
+      allow delete: if isValidId(availabilityId) && isFamilyOwner(existing().familyId);
+    }
+
+    match /transports/{transportId} {
+      allow get: if isValidId(transportId) && isFamilyOwner(existing().familyId);
+      allow list: if isSignedIn() && resource.data.familyId == request.auth.uid;
+      allow create: if isValidId(transportId) && isFamilyOwner(incoming().familyId) && isValidTransport(incoming()) && incoming().id == transportId;
+      allow update: if isValidId(transportId) && isFamilyOwner(existing().familyId) && isValidTransport(incoming()) && incoming().familyId == existing().familyId && incoming().id == existing().id;
+      allow delete: if isValidId(transportId) && isFamilyOwner(existing().familyId);
+    }
+
+    match /events/{eventId} {
+      allow get: if isValidId(eventId) && isFamilyOwner(existing().familyId);
+      allow list: if isSignedIn() && resource.data.familyId == request.auth.uid;
+      allow create: if isValidId(eventId) && isFamilyOwner(incoming().familyId) && isValidEvent(incoming()) && incoming().id == eventId;
+      allow update: if isValidId(eventId) && isFamilyOwner(existing().familyId) && isValidEvent(incoming()) && incoming().familyId == existing().familyId && incoming().id == existing().id;
+      allow delete: if isValidId(eventId) && isFamilyOwner(existing().familyId);
+    }
+
+    match /medicalAppointments/{appointmentId} {
+      allow get: if isValidId(appointmentId) && isFamilyOwner(existing().familyId);
+      allow list: if isSignedIn() && resource.data.familyId == request.auth.uid;
+      allow create: if isValidId(appointmentId) && isFamilyOwner(incoming().familyId) && isValidMedicalAppointment(incoming()) && incoming().id == appointmentId;
+      allow update: if isValidId(appointmentId) && isFamilyOwner(existing().familyId) && isValidMedicalAppointment(incoming()) && incoming().familyId == existing().familyId && incoming().id == existing().id;
+      allow delete: if isValidId(appointmentId) && isFamilyOwner(existing().familyId);
+    }
+
+    match /lists/{itemId} {
+      allow get: if isValidId(itemId) && isFamilyOwner(existing().familyId);
+      allow list: if isSignedIn() && resource.data.familyId == request.auth.uid;
+      allow create: if isValidId(itemId) && isFamilyOwner(incoming().familyId) && isValidListItem(incoming()) && incoming().id == itemId;
+      allow update: if isValidId(itemId) && isFamilyOwner(existing().familyId) && isValidListItem(incoming()) && incoming().familyId == existing().familyId && incoming().id == existing().id;
+      allow delete: if isValidId(itemId) && isFamilyOwner(existing().familyId);
+    }
+
+    match /tasks/{taskId} {
+      allow get: if isValidId(taskId) && isFamilyOwner(existing().familyId);
+      allow list: if isSignedIn() && resource.data.familyId == request.auth.uid;
+      allow create: if isValidId(taskId) && isFamilyOwner(incoming().familyId) && isValidTask(incoming()) && incoming().id == taskId;
+      allow update: if isValidId(taskId) && isFamilyOwner(existing().familyId) && isValidTask(incoming()) && incoming().familyId == existing().familyId && incoming().id == existing().id;
+      allow delete: if isValidId(taskId) && isFamilyOwner(existing().familyId);
+    }
+  }
+}
