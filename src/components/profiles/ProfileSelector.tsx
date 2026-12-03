@@ -1,7 +1,11 @@
 import { Home, Lock, LogOut, Settings, ShieldCheck, UserPlus } from 'lucide-react';
 import { useState } from 'react';
+import type { NotificationPermissionState } from '../../hooks/useFamilyNotifications';
 import type { Family, FamilyMember } from '../../types/family';
-import { PWAInstallButton } from '../common/PWAControls';
+import {
+  NotificationPermissionButton,
+  PWAInstallButton,
+} from '../common/PWAControls';
 import { MemberAvatar } from '../common/UIPrimitives';
 import { ManageProfilesModal } from './ManageProfilesModal';
 import { PinModal } from './PinModal';
@@ -10,6 +14,9 @@ interface ProfileSelectorProps {
   family: Family;
   members: FamilyMember[];
   lastRoleSelected: 'admin' | 'child';
+  notificationPermission: NotificationPermissionState;
+  notificationsEnabled: boolean;
+  onRequestNotificationsPermission: () => void;
   onSelectMember: (member: FamilyMember) => void;
   onSaveMember: (member: Omit<FamilyMember, 'familyId'>) => Promise<void>;
   onDeleteMember: (memberId: string) => Promise<void>;
@@ -20,6 +27,9 @@ export function ProfileSelector({
   family,
   members,
   lastRoleSelected,
+  notificationPermission,
+  notificationsEnabled,
+  onRequestNotificationsPermission,
   onSelectMember,
   onSaveMember,
   onDeleteMember,
@@ -69,6 +79,12 @@ export function ProfileSelector({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <NotificationPermissionButton
+            permission={notificationPermission}
+            enabled={notificationsEnabled}
+            onClick={onRequestNotificationsPermission}
+            compact
+          />
           <PWAInstallButton compact />
           <button
             type="button"
@@ -101,7 +117,10 @@ export function ProfileSelector({
               className="group bg-white hover:bg-[#FAFDFB] rounded-3xl border-2 border-[#E6E1D6] hover:border-[#2D6A4F] p-6 flex flex-col items-center text-center transition-all duration-150 shadow-xs hover:shadow-md focus-visible:border-[#2D6A4F]"
             >
               <MemberAvatar member={member} size="xl" />
-              <span className="mt-5 font-display text-2xl font-bold text-[#1C2522] group-hover:text-[#2D6A4F] transition-colors">
+              <span
+                translate="no"
+                className="mt-5 font-display text-2xl font-bold text-[#1C2522] group-hover:text-[#2D6A4F] transition-colors notranslate"
+              >
                 {member.name}
               </span>
               <span className="mt-1 text-base font-medium text-[#4B5853]">

@@ -129,11 +129,22 @@ export function ManageProfilesModal({
 
   const showForm = isAdding || editingMember !== null;
 
+  function formatMemberName(raw: string): string {
+    return raw
+      .trim()
+      .replace(/\s+/g, ' ')
+      .split(' ')
+      .filter(Boolean)
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(' ');
+  }
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setFormError(null);
 
-    if (!name.trim()) {
+    const formattedName = formatMemberName(name);
+    if (!formattedName) {
       setFormError('Por favor escribí el nombre del integrante.');
       return;
     }
@@ -145,7 +156,7 @@ export function ManageProfilesModal({
 
     const payload: Omit<FamilyMember, 'familyId'> = {
       id: editingMember ? editingMember.id : `m-${Date.now()}`,
-      name: name.trim(),
+      name: formattedName,
       relation: relation.trim() || (role === 'admin' ? 'Adulto' : 'Hijo/a'),
       role,
       avatarUrl: avatarUrl || undefined,
@@ -219,7 +230,7 @@ export function ManageProfilesModal({
                   <div className="flex items-center gap-4">
                     <MemberAvatar member={m} size="md" />
                     <div>
-                      <p className="text-lg font-bold text-[#1C2522]">{m.name}</p>
+                      <p translate="no" className="text-lg font-bold text-[#1C2522] notranslate">{m.name}</p>
                       <p className="text-sm text-[#4B5853]">
                         {m.relation} · {m.role === 'admin' ? 'Adulto (Administrador)' : 'Menor / Juvenil'}
                         {m.largeView ? ' · Vista Grande' : ''}
@@ -364,7 +375,7 @@ export function ManageProfilesModal({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
+              <div translate="no" className="notranslate">
                 <label
                   htmlFor="member-name"
                   className="block text-base font-semibold text-[#1C2522] mb-2"
@@ -376,9 +387,22 @@ export function ManageProfilesModal({
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="words"
+                  spellCheck={false}
+                  translate="no"
                   placeholder="Ej. Abuelo Carlos"
-                  className="w-full min-h-[50px] px-4 py-3 rounded-2xl border border-[#D4CEC2] bg-[#FBF9F5] text-base text-[#1C2522]"
+                  className="w-full min-h-[50px] px-4 py-3 rounded-2xl border border-[#D4CEC2] bg-[#FBF9F5] text-base text-[#1C2522] notranslate"
                 />
+                {name.trim() && (
+                  <p className="mt-1.5 text-xs text-[#4B5853]">
+                    Se guardará exactamente como:{' '}
+                    <strong translate="no" className="text-[#1C2522] notranslate">
+                      {formatMemberName(name)}
+                    </strong>
+                  </p>
+                )}
               </div>
               <div>
                 <label
@@ -392,8 +416,13 @@ export function ManageProfilesModal({
                   type="text"
                   value={relation}
                   onChange={(e) => setRelation(e.target.value)}
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="words"
+                  spellCheck={false}
+                  translate="no"
                   placeholder="Ej. Mamá, Abuelo, Hija"
-                  className="w-full min-h-[50px] px-4 py-3 rounded-2xl border border-[#D4CEC2] bg-[#FBF9F5] text-base text-[#1C2522]"
+                  className="w-full min-h-[50px] px-4 py-3 rounded-2xl border border-[#D4CEC2] bg-[#FBF9F5] text-base text-[#1C2522] notranslate"
                 />
               </div>
             </div>

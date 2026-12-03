@@ -1,6 +1,70 @@
-import { Download, PlusSquare, Share, Smartphone, WifiOff, X } from 'lucide-react';
+import {
+  Bell,
+  BellOff,
+  BellRing,
+  Download,
+  PlusSquare,
+  Share,
+  Smartphone,
+  WifiOff,
+  X,
+} from 'lucide-react';
 import { useState } from 'react';
+import type { NotificationPermissionState } from '../../hooks/useFamilyNotifications';
 import { useOnlineStatus, usePWAInstall } from '../../hooks/usePWAInstall';
+
+export function NotificationPermissionButton({
+  permission,
+  enabled,
+  onClick,
+  compact = false,
+}: {
+  permission: NotificationPermissionState;
+  enabled: boolean;
+  onClick: () => void;
+  compact?: boolean;
+}) {
+  const isActive = permission === 'granted' && enabled;
+  const isDenied = permission === 'denied';
+  const isPaused = permission === 'granted' && !enabled;
+
+  const label = isActive
+    ? 'Notificaciones activas'
+    : isDenied
+    ? 'Notificaciones bloqueadas'
+    : isPaused
+    ? 'Activar notificaciones'
+    : 'Activar notificaciones';
+
+  const Icon = isActive ? BellRing : isDenied ? BellOff : Bell;
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={permission === 'granted' ? enabled : undefined}
+      title={
+        isActive
+          ? 'Notificaciones activas. Tocá para pausar en este dispositivo.'
+          : isDenied
+          ? 'Las notificaciones están bloqueadas en el navegador.'
+          : 'Activar alertas cuando otro integrante sume o modifique tareas, compras o turnos'
+      }
+      className={`min-h-[44px] px-4 py-2 rounded-2xl border font-semibold flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
+        compact ? 'text-sm' : 'text-sm sm:text-base'
+      } ${
+        isActive
+          ? 'bg-[#E8F3ED] border-[#2D6A4F] text-[#2D6A4F] hover:bg-[#D8ECE0]'
+          : isDenied
+          ? 'bg-[#FEF4E6] border-[#E6B87A] text-[#7A4409] hover:bg-[#FCEAD0]'
+          : 'bg-white border-[#D4CEC2] text-[#1C2522] hover:bg-[#FAF8F4]'
+      }`}
+    >
+      <Icon className="w-5 h-5 shrink-0" aria-hidden="true" />
+      <span>{label}</span>
+    </button>
+  );
+}
 
 export function PWAInstallButton({ compact = false }: { compact?: boolean }) {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();

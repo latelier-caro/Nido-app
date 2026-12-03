@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { isFirebaseConfigured } from '../firebase/firebaseConfig';
+import { useFamilyNotifications } from './useFamilyNotifications';
 import {
   ensureFamilyInitialized,
   FIRESTORE_COLLECTIONS,
@@ -109,6 +110,22 @@ export function useFamilyData() {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
+  const {
+    permission: notificationPermission,
+    notificationsEnabled,
+    requestNotificationsPermission,
+    notifyRemoteChange,
+  } = useFamilyNotifications(showToast);
+
+  const activeMemberIdRef = useRef<string | null>(activeMemberId);
+  activeMemberIdRef.current = activeMemberId;
+
+  const membersRef = useRef<FamilyMember[]>(dataset.members);
+  membersRef.current = dataset.members;
+
+  const notifyRemoteChangeRef = useRef(notifyRemoteChange);
+  notifyRemoteChangeRef.current = notifyRemoteChange;
+
   useEffect(() => {
     const unsub = subscribeToAuth((nextSession) => {
       setSession(nextSession);
@@ -147,6 +164,14 @@ export function useFamilyData() {
                 'warning'
               );
             }
+          },
+          (change) => {
+            if (!active) return;
+            notifyRemoteChangeRef.current(
+              change,
+              membersRef.current,
+              activeMemberIdRef.current
+            );
           }
         );
       })
@@ -257,8 +282,16 @@ export function useFamilyData() {
         member.id && member.id.startsWith(`${familyId}_`)
           ? member.id
           : generateId('m', familyId);
+      const formattedName = member.name
+        .trim()
+        .replace(/\s+/g, ' ')
+        .split(' ')
+        .filter(Boolean)
+        .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+        .join(' ');
       const full: FamilyMember = {
         ...member,
+        name: formattedName,
         id: scopedId,
         familyId,
       };
@@ -309,7 +342,11 @@ export function useFamilyData() {
     async (transportId: string, memberId: string) => {
       const item = dataset.transports.find((t) => t.id === transportId);
       if (!item) return;
-      const updated: TransportItem = { ...item, assignedToId: memberId };
+      const updated: TransportItem = {
+        ...item,
+        assignedToId: memberId,
+        updatedById: activeMemberId || memberId || undefined,
+      };
       const ok = await persistRemote(() =>
         saveEntity(FIRESTORE_COLLECTIONS.transports, updated)
       );
@@ -318,14 +355,18 @@ export function useFamilyData() {
         showToast(`¡Gracias ${who}! Te encargás de "${item.title}".`);
       }
     },
-    [dataset.members, dataset.transports, persistRemote, showToast]
+    [activeMemberId, dataset.members, dataset.transports, persistRemote, showToast]
   );
 
   const toggleTransportCompleted = useCallback(
     async (transportId: string) => {
       const item = dataset.transports.find((t) => t.id === transportId);
       if (!item) return;
-      const updated: TransportItem = { ...item, completed: !item.completed };
+      const updated: TransportItem = {
+        ...item,
+        completed: !item.completed,
+        updatedById: activeMemberId || undefined,
+      };
       const ok = await persistRemote(() =>
         saveEntity(FIRESTORE_COLLECTIONS.transports, updated)
       );
@@ -337,7 +378,7 @@ export function useFamilyData() {
         );
       }
     },
-    [dataset.transports, persistRemote, showToast]
+    [activeMemberId, dataset.transports, persistRemote, showToast]
   );
 
   const saveTransport = useCallback(
@@ -349,13 +390,14 @@ export function useFamilyData() {
         ...transport,
         id: transport.id || generateId('tr', familyId),
         familyId,
+        updatedById: activeMemberId || undefined,
       };
       const ok = await persistRemote(() =>
         saveEntity(FIRESTORE_COLLECTIONS.transports, full)
       );
       if (ok) showToast('¡Listo! Traslado guardado.');
     },
-    [dataset.family.id, persistRemote, session?.familyId, showToast]
+    [activeMemberId, dataset.family.id, persistRemote, session?.familyId, showToast]
   );
 
   const deleteTransport = useCallback(
@@ -415,13 +457,14 @@ export function useFamilyData() {
         ...eventData,
         id: eventData.id || generateId('ev', familyId),
         familyId,
+        updatedById: activeMemberId || undefined,
       };
       const ok = await persistRemote(() =>
         saveEntity(FIRESTORE_COLLECTIONS.events, full)
       );
       if (ok) showToast('¡Listo! Evento guardado en el calendario.');
     },
-    [dataset.family.id, persistRemote, session?.familyId, showToast]
+    [activeMemberId, dataset.family.id, persistRemote, session?.familyId, showToast]
   );
 
   const deleteEvent = useCallback(
@@ -444,13 +487,14 @@ export function useFamilyData() {
         ...appt,
         id: appt.id || generateId('med', familyId),
         familyId,
+        updatedById: activeMemberId || undefined,
       };
       const ok = await persistRemote(() =>
         saveEntity(FIRESTORE_COLLECTIONS.medicalAppointments, full)
       );
       if (ok) showToast('¡Listo! Turno médico guardado.');
     },
-    [dataset.family.id, persistRemote, session?.familyId, showToast]
+    [activeMemberId, dataset.family.id, persistRemote, session?.familyId, showToast]
   );
 
   const deleteMedicalAppointment = useCallback(
@@ -475,6 +519,7 @@ export function useFamilyData() {
         name: trimmed,
         checked: false,
         addedById,
+        updatedById: activeMemberId || addedById || undefined,
         createdAt: new Date().toISOString(),
       };
       const ok = await persistRemote(() =>
@@ -482,19 +527,23 @@ export function useFamilyData() {
       );
       if (ok) showToast(`¡Listo! "${trimmed}" agregado a la lista del súper.`);
     },
-    [dataset.family.id, persistRemote, session?.familyId, showToast]
+    [activeMemberId, dataset.family.id, persistRemote, session?.familyId, showToast]
   );
 
   const toggleShoppingItem = useCallback(
     async (itemId: string) => {
       const item = dataset.shoppingList.find((i) => i.id === itemId);
       if (!item) return;
-      const updated: ShoppingItem = { ...item, checked: !item.checked };
+      const updated: ShoppingItem = {
+        ...item,
+        checked: !item.checked,
+        updatedById: activeMemberId || undefined,
+      };
       await persistRemote(() =>
         saveEntity(FIRESTORE_COLLECTIONS.lists, updated, { listType: 'shopping' })
       );
     },
-    [dataset.shoppingList, persistRemote]
+    [activeMemberId, dataset.shoppingList, persistRemote]
   );
 
   const deleteShoppingItem = useCallback(
@@ -527,13 +576,14 @@ export function useFamilyData() {
         ...gift,
         id: gift.id || generateId('gift', familyId),
         familyId,
+        updatedById: activeMemberId || undefined,
       };
       const ok = await persistRemote(() =>
         saveEntity(FIRESTORE_COLLECTIONS.lists, full, { listType: 'gift' })
       );
       if (ok) showToast('¡Listo! Idea de regalo guardada.');
     },
-    [dataset.family.id, persistRemote, session?.familyId, showToast]
+    [activeMemberId, dataset.family.id, persistRemote, session?.familyId, showToast]
   );
 
   const deleteGiftItem = useCallback(
@@ -551,7 +601,11 @@ export function useFamilyData() {
     async (taskId: string) => {
       const task = dataset.tasks.find((t) => t.id === taskId);
       if (!task) return;
-      const updated: HouseholdTask = { ...task, completed: !task.completed };
+      const updated: HouseholdTask = {
+        ...task,
+        completed: !task.completed,
+        updatedById: activeMemberId || undefined,
+      };
       const ok = await persistRemote(() =>
         saveEntity(FIRESTORE_COLLECTIONS.tasks, updated)
       );
@@ -563,7 +617,7 @@ export function useFamilyData() {
         );
       }
     },
-    [dataset.tasks, persistRemote, showToast]
+    [activeMemberId, dataset.tasks, persistRemote, showToast]
   );
 
   const saveTask = useCallback(
@@ -575,13 +629,14 @@ export function useFamilyData() {
         ...task,
         id: task.id || generateId('task', familyId),
         familyId,
+        updatedById: activeMemberId || undefined,
       };
       const ok = await persistRemote(() =>
         saveEntity(FIRESTORE_COLLECTIONS.tasks, full)
       );
       if (ok) showToast('¡Listo! Tarea guardada.');
     },
-    [dataset.family.id, persistRemote, session?.familyId, showToast]
+    [activeMemberId, dataset.family.id, persistRemote, session?.familyId, showToast]
   );
 
   const deleteTask = useCallback(
@@ -606,6 +661,9 @@ export function useFamilyData() {
     toasts,
     dismissToast,
     showToast,
+    notificationPermission,
+    notificationsEnabled,
+    requestNotificationsPermission,
     loginWithGoogle,
     login,
     register,

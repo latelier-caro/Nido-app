@@ -167,8 +167,13 @@ export function AuthScreen({ onGoogleLogin, onLogin, onRegister }: AuthScreenPro
                 type="text"
                 value={familyName}
                 onChange={(e) => setFamilyName(e.target.value)}
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="words"
+                spellCheck={false}
+                translate="no"
                 placeholder="Ej. Familia García"
-                className="w-full min-h-[52px] px-4 py-3 rounded-2xl border border-[#D4CEC2] bg-[#FBF9F5] text-base text-[#1C2522] focus:bg-white"
+                className="w-full min-h-[52px] px-4 py-3 rounded-2xl border border-[#D4CEC2] bg-[#FBF9F5] text-base text-[#1C2522] focus:bg-white notranslate"
               />
             </div>
           )}

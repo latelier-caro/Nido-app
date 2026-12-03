@@ -53,6 +53,7 @@ export interface TransportItem {
   location: string;
   notes?: string;
   completed: boolean;
+  updatedById?: string;
 }
 
 export type EventCategory = 'familia' | 'colegio' | 'cumpleanos' | 'actividad';
@@ -67,6 +68,7 @@ export interface FamilyEvent {
   category: EventCategory;
   location?: string;
   notes?: string;
+  updatedById?: string;
 }
 
 export interface MedicalAppointment {
@@ -80,6 +82,7 @@ export interface MedicalAppointment {
   address: string;
   companionId?: string | null;
   importantReminder?: string; // ej: "Ir en ayunas"
+  updatedById?: string;
 }
 
 export interface ShoppingItem {
@@ -90,6 +93,7 @@ export interface ShoppingItem {
   checked: boolean;
   addedById: string;
   createdAt: string;
+  updatedById?: string;
 }
 
 export type GiftStatus = 'idea' | 'comprado';
@@ -105,6 +109,7 @@ export interface GiftItem {
   buyerId?: string | null;
   addedById: string;
   notes?: string;
+  updatedById?: string;
 }
 
 export type TaskFrequency = 'diaria' | 'semanal';
@@ -117,6 +122,7 @@ export interface HouseholdTask {
   assignedToId: string;
   completed: boolean;
   dueLabel?: string; // ej: "Hoy", "Lunes y Jueves"
+  updatedById?: string;
 }
 
 export interface FamilyDataset {

@@ -75,7 +75,7 @@ service cloud.firestore {
 
     function isValidTransport(data) {
       return data.keys().hasAll(['id', 'familyId', 'title', 'forMemberId', 'date', 'time', 'slot', 'location', 'completed']) &&
-        data.keys().hasOnly(['id', 'familyId', 'title', 'forMemberId', 'assignedToId', 'date', 'time', 'slot', 'location', 'notes', 'completed']) &&
+        data.keys().hasOnly(['id', 'familyId', 'title', 'forMemberId', 'assignedToId', 'date', 'time', 'slot', 'location', 'notes', 'completed', 'updatedById']) &&
         isValidId(data.id) &&
         isValidId(data.familyId) &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
@@ -86,12 +86,13 @@ service cloud.firestore {
         data.slot in ['manana', 'tarde', 'noche'] &&
         data.location is string && data.location.size() >= 1 && data.location.size() <= 200 &&
         isValidOptionalString(data, 'notes', 400) &&
-        data.completed is bool;
+        data.completed is bool &&
+        isValidNullableId(data, 'updatedById');
     }
 
     function isValidEvent(data) {
       return data.keys().hasAll(['id', 'familyId', 'title', 'date', 'memberId', 'category']) &&
-        data.keys().hasOnly(['id', 'familyId', 'title', 'date', 'time', 'memberId', 'category', 'location', 'notes']) &&
+        data.keys().hasOnly(['id', 'familyId', 'title', 'date', 'time', 'memberId', 'category', 'location', 'notes', 'updatedById']) &&
         isValidId(data.id) &&
         isValidId(data.familyId) &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
@@ -100,12 +101,13 @@ service cloud.firestore {
         isValidId(data.memberId) &&
         data.category in ['familia', 'colegio', 'cumpleanos', 'actividad'] &&
         isValidOptionalString(data, 'location', 200) &&
-        isValidOptionalString(data, 'notes', 400);
+        isValidOptionalString(data, 'notes', 400) &&
+        isValidNullableId(data, 'updatedById');
     }
 
     function isValidMedicalAppointment(data) {
       return data.keys().hasAll(['id', 'familyId', 'patientId', 'doctorName', 'specialty', 'date', 'time', 'address']) &&
-        data.keys().hasOnly(['id', 'familyId', 'patientId', 'doctorName', 'specialty', 'date', 'time', 'address', 'companionId', 'importantReminder']) &&
+        data.keys().hasOnly(['id', 'familyId', 'patientId', 'doctorName', 'specialty', 'date', 'time', 'address', 'companionId', 'importantReminder', 'updatedById']) &&
         isValidId(data.id) &&
         isValidId(data.familyId) &&
         isValidId(data.patientId) &&
@@ -115,12 +117,13 @@ service cloud.firestore {
         data.time is string && data.time.size() <= 10 &&
         data.address is string && data.address.size() >= 1 && data.address.size() <= 240 &&
         isValidNullableId(data, 'companionId') &&
-        isValidOptionalString(data, 'importantReminder', 400);
+        isValidOptionalString(data, 'importantReminder', 400) &&
+        isValidNullableId(data, 'updatedById');
     }
 
     function isValidListItem(data) {
       return data.keys().hasAll(['id', 'familyId', 'listType', 'addedById']) &&
-        data.keys().hasOnly(['id', 'familyId', 'listType', 'name', 'category', 'checked', 'addedById', 'createdAt', 'recipientId', 'title', 'occasion', 'budget', 'status', 'buyerId', 'notes']) &&
+        data.keys().hasOnly(['id', 'familyId', 'listType', 'name', 'category', 'checked', 'addedById', 'createdAt', 'recipientId', 'title', 'occasion', 'budget', 'status', 'buyerId', 'notes', 'updatedById']) &&
         isValidId(data.id) &&
         isValidId(data.familyId) &&
         data.listType in ['shopping', 'gift'] &&
@@ -135,19 +138,21 @@ service cloud.firestore {
         (!('budget' in data) || data.budget is number) &&
         (!('status' in data) || data.status in ['idea', 'comprado']) &&
         isValidNullableId(data, 'buyerId') &&
-        isValidOptionalString(data, 'notes', 400);
+        isValidOptionalString(data, 'notes', 400) &&
+        isValidNullableId(data, 'updatedById');
     }
 
     function isValidTask(data) {
       return data.keys().hasAll(['id', 'familyId', 'title', 'frequency', 'assignedToId', 'completed']) &&
-        data.keys().hasOnly(['id', 'familyId', 'title', 'frequency', 'assignedToId', 'completed', 'dueLabel']) &&
+        data.keys().hasOnly(['id', 'familyId', 'title', 'frequency', 'assignedToId', 'completed', 'dueLabel', 'updatedById']) &&
         isValidId(data.id) &&
         isValidId(data.familyId) &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
         data.frequency in ['diaria', 'semanal'] &&
         isValidId(data.assignedToId) &&
         data.completed is bool &&
-        isValidOptionalString(data, 'dueLabel', 80);
+        isValidOptionalString(data, 'dueLabel', 80) &&
+        isValidNullableId(data, 'updatedById');
     }
 
     match /families/{familyId} {

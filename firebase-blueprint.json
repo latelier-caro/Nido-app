@@ -59,7 +59,8 @@
         "slot": { "type": "string", "enum": ["manana", "tarde", "noche"] },
         "location": { "type": "string", "minLength": 1, "maxLength": 200 },
         "notes": { "type": "string", "maxLength": 400 },
-        "completed": { "type": "boolean" }
+        "completed": { "type": "boolean" },
+        "updatedById": { "type": "string", "maxLength": 128 }
       },
       "required": ["id", "familyId", "title", "forMemberId", "date", "time", "slot", "location", "completed"]
     },
@@ -76,7 +77,8 @@
         "memberId": { "type": "string", "maxLength": 128 },
         "category": { "type": "string", "enum": ["familia", "colegio", "cumpleanos", "actividad"] },
         "location": { "type": "string", "maxLength": 200 },
-        "notes": { "type": "string", "maxLength": 400 }
+        "notes": { "type": "string", "maxLength": 400 },
+        "updatedById": { "type": "string", "maxLength": 128 }
       },
       "required": ["id", "familyId", "title", "date", "memberId", "category"]
     },
@@ -94,7 +96,8 @@
         "time": { "type": "string", "maxLength": 10 },
         "address": { "type": "string", "minLength": 1, "maxLength": 240 },
         "companionId": { "type": "string", "maxLength": 128 },
-        "importantReminder": { "type": "string", "maxLength": 400 }
+        "importantReminder": { "type": "string", "maxLength": 400 },
+        "updatedById": { "type": "string", "maxLength": 128 }
       },
       "required": ["id", "familyId", "patientId", "doctorName", "specialty", "date", "time", "address"]
     },
@@ -117,7 +120,8 @@
         "budget": { "type": "number" },
         "status": { "type": "string", "enum": ["idea", "comprado"] },
         "buyerId": { "type": "string", "maxLength": 128 },
-        "notes": { "type": "string", "maxLength": 400 }
+        "notes": { "type": "string", "maxLength": 400 },
+        "updatedById": { "type": "string", "maxLength": 128 }
       },
       "required": ["id", "familyId", "listType", "addedById"]
     },
@@ -132,7 +136,8 @@
         "frequency": { "type": "string", "enum": ["diaria", "semanal"] },
         "assignedToId": { "type": "string", "maxLength": 128 },
         "completed": { "type": "boolean" },
-        "dueLabel": { "type": "string", "maxLength": 80 }
+        "dueLabel": { "type": "string", "maxLength": 80 },
+        "updatedById": { "type": "string", "maxLength": 128 }
       },
       "required": ["id", "familyId", "title", "frequency", "assignedToId", "completed"]
     }

@@ -10,14 +10,21 @@ import {
   Users,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
+import type { NotificationPermissionState } from '../../hooks/useFamilyNotifications';
 import type { AppSection, Family, FamilyMember } from '../../types/family';
-import { PWAInstallButton } from '../common/PWAControls';
+import {
+  NotificationPermissionButton,
+  PWAInstallButton,
+} from '../common/PWAControls';
 import { MemberAvatar } from '../common/UIPrimitives';
 
 interface AppLayoutProps {
   family: Family;
   activeMember: FamilyMember;
   activeSection: AppSection;
+  notificationPermission: NotificationPermissionState;
+  notificationsEnabled: boolean;
+  onRequestNotificationsPermission: () => void;
   onNavigate: (section: AppSection) => void;
   onSwitchProfile: () => void;
   onToggleLargeView: () => void;
@@ -40,6 +47,9 @@ export function AppLayout({
   family,
   activeMember,
   activeSection,
+  notificationPermission,
+  notificationsEnabled,
+  onRequestNotificationsPermission,
   onNavigate,
   onSwitchProfile,
   onToggleLargeView,
@@ -105,7 +115,10 @@ export function AppLayout({
               className="min-h-[44px] pl-2 pr-3.5 py-1.5 rounded-2xl border border-[#D4CEC2] bg-[#FBF9F5] hover:bg-[#F3EFE6] flex items-center gap-2.5 transition-colors whitespace-nowrap shrink-0"
             >
               <MemberAvatar member={activeMember} size="sm" />
-              <span className="font-semibold text-sm sm:text-base text-[#1C2522] max-w-[110px] truncate">
+              <span
+                translate="no"
+                className="font-semibold text-sm sm:text-base text-[#1C2522] max-w-[110px] truncate notranslate"
+              >
                 {activeMember.name}
               </span>
               <span className="text-xs font-semibold text-[#2D6A4F] inline-flex items-center gap-1">
@@ -133,13 +146,20 @@ export function AppLayout({
             ) : (
               <p className="text-sm sm:text-base font-medium text-[#4B5853]">
                 {family.name} · Sesión de{' '}
-                <span className="font-bold text-[#1C2522]">{activeMember.name}</span> (
-                {activeMember.role === 'admin' ? 'Adulto Administrador' : 'Juvenil'})
+                <span translate="no" className="font-bold text-[#1C2522] notranslate">
+                  {activeMember.name}
+                </span>{' '}
+                ({activeMember.role === 'admin' ? 'Adulto Administrador' : 'Juvenil'})
               </p>
             )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            <NotificationPermissionButton
+              permission={notificationPermission}
+              enabled={notificationsEnabled}
+              onClick={onRequestNotificationsPermission}
+            />
             <PWAInstallButton compact />
             <button
               type="button"

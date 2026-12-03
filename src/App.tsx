@@ -24,6 +24,9 @@ export default function App() {
     lastRoleSelected,
     toasts,
     dismissToast,
+    notificationPermission,
+    notificationsEnabled,
+    requestNotificationsPermission,
     loginWithGoogle,
     login,
     register,
@@ -82,6 +85,9 @@ export default function App() {
           family={dataset.family}
           members={dataset.members}
           lastRoleSelected={lastRoleSelected}
+          notificationPermission={notificationPermission}
+          notificationsEnabled={notificationsEnabled}
+          onRequestNotificationsPermission={requestNotificationsPermission}
           onSelectMember={(member) => {
             selectMember(member);
             setActiveSection('inicio');
@@ -95,6 +101,9 @@ export default function App() {
           family={dataset.family}
           activeMember={activeMember}
           activeSection={activeSection}
+          notificationPermission={notificationPermission}
+          notificationsEnabled={notificationsEnabled}
+          onRequestNotificationsPermission={requestNotificationsPermission}
           onNavigate={setActiveSection}
           onSwitchProfile={clearActiveMember}
           onToggleLargeView={() => toggleLargeView(activeMember.id)}

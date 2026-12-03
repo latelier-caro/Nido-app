@@ -415,12 +415,20 @@ export async function ensureFamilyInitialized(
   }
 }
 
+export interface RemoteFamilyChange {
+  collectionName: string;
+  docId: string;
+  changeType: 'added' | 'modified';
+  data: Record<string, unknown>;
+}
+
 export function subscribeToFamilyDataset(
   familyId: string,
   email: string,
   onUpdate: (data: FamilyDataset) => void,
   onReady?: () => void,
-  onError?: (err: Error) => void
+  onError?: (err: Error) => void,
+  onRemoteChange?: (change: RemoteFamilyChange) => void
 ): () => void {
   const state: FamilyDataset = {
     family: {
@@ -488,10 +496,28 @@ export function subscribeToFamilyDataset(
     assign: (docs: T[]) => void
   ) => {
     const q = query(collection(db, colName), where('familyId', '==', familyId));
+    let isInitialSnapshot = true;
     return onSnapshot(
       q,
       (snap) => {
         assign(snap.docs.map((d) => ({ ...(d.data() as object), id: d.id } as T)));
+        if (isInitialSnapshot) {
+          isInitialSnapshot = false;
+        } else if (onRemoteChange && !snap.metadata.hasPendingWrites) {
+          for (const change of snap.docChanges()) {
+            if (
+              (change.type === 'added' || change.type === 'modified') &&
+              !change.doc.metadata.hasPendingWrites
+            ) {
+              onRemoteChange({
+                collectionName: colName,
+                docId: change.doc.id,
+                changeType: change.type,
+                data: { ...(change.doc.data() as object), id: change.doc.id },
+              });
+            }
+          }
+        }
         emit(colName);
       },
       (err) => {

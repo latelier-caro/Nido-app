@@ -336,8 +336,13 @@ export function MedicalModule({
                     required
                     value={doctorName}
                     onChange={(e) => setDoctorName(e.target.value)}
+                    autoComplete="off"
+                    autoCorrect="off"
+                    autoCapitalize="words"
+                    spellCheck={false}
+                    translate="no"
                     placeholder="Ej. Dra. Beatriz Gómez"
-                    className="w-full min-h-[50px] px-4 py-2.5 rounded-2xl border border-[#D4CEC2] bg-[#FBF9F5] text-base"
+                    className="w-full min-h-[50px] px-4 py-2.5 rounded-2xl border border-[#D4CEC2] bg-[#FBF9F5] text-base notranslate"
                   />
                 </div>
               </div>
