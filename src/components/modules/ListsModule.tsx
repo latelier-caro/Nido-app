@@ -137,7 +137,7 @@ export function ListsModule({
       occasion: giftOccasion.trim() || 'Regalo',
       budget: isAdmin && !Number.isNaN(numericBudget) && numericBudget > 0 ? numericBudget : undefined,
       status: isAdmin && !viewingOwnGifts ? giftStatus : 'idea',
-      buyerId: isAdmin && !viewingOwnGifts && giftStatus === 'comprado' ? activeMember.id : null,
+      buyerId: null,
       addedById: activeMember.id,
     });
     setGiftTitle('');
@@ -527,7 +527,6 @@ export function ListsModule({
                 {visibleChristmasGifts.map((gift) => {
                   const recipient = getMember(gift.recipientId);
                   const addedBy = getMember(gift.addedById);
-                  const buyer = getMember(gift.buyerId);
                   const isOwnGift = gift.recipientId === activeMember.id;
                   const isHiddenSurprise = isOwnGift && gift.status === 'comprado';
 
@@ -605,9 +604,9 @@ export function ListsModule({
                           </p>
                         )}
 
-                        {isAdmin && !isOwnGift && buyer && gift.status === 'comprado' && (
+                        {isAdmin && !isOwnGift && gift.status === 'comprado' && (
                           <p className="text-sm font-medium text-[#1E4B37]">
-                            Lo compró: {buyer.name}
+                            Estado: Comprado / Reservado
                           </p>
                         )}
                       </div>
@@ -621,8 +620,7 @@ export function ListsModule({
                                 onSaveGiftItem({
                                   ...gift,
                                   status: gift.status === 'comprado' ? 'idea' : 'comprado',
-                                  buyerId:
-                                    gift.status === 'comprado' ? null : activeMember.id,
+                                  buyerId: null,
                                 })
                               }
                               className={`min-h-[44px] px-4 py-2 rounded-xl font-semibold text-sm transition-colors ${
@@ -747,7 +745,6 @@ export function ListsModule({
                     );
                   }
 
-                  const buyer = getMember(gift.buyerId);
                   return (
                     <article
                       key={gift.id}
@@ -781,9 +778,9 @@ export function ListsModule({
                             Presupuesto estimado: {formatCurrencyARS(gift.budget)}
                           </p>
                         )}
-                        {isAdmin && !viewingOwnGifts && buyer && gift.status === 'comprado' && (
+                        {isAdmin && !viewingOwnGifts && gift.status === 'comprado' && (
                           <p className="text-sm font-medium text-[#1E4B37]">
-                            Lo compró: {buyer.name}
+                            Estado: Comprado / Reservado
                           </p>
                         )}
                       </div>
@@ -796,8 +793,7 @@ export function ListsModule({
                               onSaveGiftItem({
                                 ...gift,
                                 status: gift.status === 'comprado' ? 'idea' : 'comprado',
-                                buyerId:
-                                  gift.status === 'comprado' ? null : activeMember.id,
+                                buyerId: null,
                               })
                             }
                             className={`min-h-[44px] px-4 py-2 rounded-xl font-semibold text-sm transition-colors ${

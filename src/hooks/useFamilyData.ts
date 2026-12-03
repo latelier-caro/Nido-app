@@ -576,14 +576,21 @@ export function useFamilyData() {
         ...gift,
         id: gift.id || generateId('gift', familyId),
         familyId,
-        updatedById: activeMemberId || undefined,
+        buyerId: null,
+        updatedById: null,
       };
       const ok = await persistRemote(() =>
         saveEntity(FIRESTORE_COLLECTIONS.lists, full, { listType: 'gift' })
       );
-      if (ok) showToast('¡Listo! Idea de regalo guardada.');
+      if (ok) {
+        showToast(
+          full.status === 'comprado'
+            ? '¡Listo! Regalo marcado como comprado de forma anónima.'
+            : '¡Listo! Idea de regalo guardada.'
+        );
+      }
     },
-    [activeMemberId, dataset.family.id, persistRemote, session?.familyId, showToast]
+    [dataset.family.id, persistRemote, session?.familyId, showToast]
   );
 
   const deleteGiftItem = useCallback(

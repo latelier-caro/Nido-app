@@ -109,7 +109,7 @@ export interface GiftItem {
   buyerId?: string | null;
   addedById: string;
   notes?: string;
-  updatedById?: string;
+  updatedById?: string | null;
 }
 
 export type TaskFrequency = 'diaria' | 'semanal';
