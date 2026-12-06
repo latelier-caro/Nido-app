@@ -18,6 +18,11 @@ import {
   toggleSantaCandidate,
   type FamilyAuthSession,
 } from '../firebase/firebaseService';
+import { isMarianoProfile } from '../components/modules/SantaRaffleCard';
+import {
+  extractDoctorName,
+  isMedicalEventText,
+} from '../utils/medicalDetection';
 import type {
   AdultAvailability,
   FamilyDataset,
@@ -100,12 +105,16 @@ export function useFamilyData() {
   const [toasts, setToasts] = useState<ToastNotification[]>([]);
 
   const showToast = useCallback(
-    (message: string, type: ToastNotification['type'] = 'success') => {
+    (
+      message: string,
+      type: ToastNotification['type'] = 'success',
+      durationMs = 3600
+    ) => {
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       setToasts((prev) => [...prev, { id, message, type }]);
       window.setTimeout(() => {
         setToasts((prev) => prev.filter((t) => t.id !== id));
-      }, 3600);
+      }, durationMs);
     },
     []
   );
@@ -457,6 +466,38 @@ export function useFamilyData() {
       eventData: Omit<FamilyEvent, 'id' | 'familyId'> & { id?: string }
     ) => {
       const familyId = session?.familyId || dataset.family.id;
+
+      // Derivación automática de eventos nuevos relacionados con salud hacia Salud y Turnos Médicos
+      if (!eventData.id && isMedicalEventText(eventData.title, eventData.notes)) {
+        const cleanTitle = eventData.title.trim();
+        const extractedDoctor = extractDoctorName(cleanTitle, eventData.notes);
+        const medicalAppt: MedicalAppointment = {
+          id: generateId('med', familyId),
+          familyId,
+          patientId: eventData.memberId,
+          doctorName: extractedDoctor || 'Profesional a confirmar',
+          specialty: cleanTitle.slice(0, 120) || 'Consulta médica',
+          date: eventData.date,
+          time: (eventData.time || '').trim().slice(0, 10),
+          address:
+            eventData.location?.trim().slice(0, 240) || 'Dirección a confirmar',
+          companionId: null,
+          importantReminder: eventData.notes?.trim().slice(0, 400) || undefined,
+          updatedById: activeMemberId || eventData.memberId || undefined,
+        };
+        const ok = await persistRemote(() =>
+          saveEntity(FIRESTORE_COLLECTIONS.medicalAppointments, medicalAppt)
+        );
+        if (ok) {
+          showToast(
+            'Detectamos que es un turno médico y lo guardamos directamente en la sección Salud y Turnos Médicos',
+            'info',
+            7000
+          );
+        }
+        return;
+      }
+
       const full: FamilyEvent = {
         ...eventData,
         id: eventData.id || generateId('ev', familyId),
@@ -612,9 +653,14 @@ export function useFamilyData() {
     async (taskId: string) => {
       const task = dataset.tasks.find((t) => t.id === taskId);
       if (!task) return;
+      const nextCompleted = !task.completed;
+      const completerName =
+        dataset.members.find((m) => m.id === activeMemberId)?.name || null;
       const updated: HouseholdTask = {
         ...task,
-        completed: !task.completed,
+        completed: nextCompleted,
+        completedByName: nextCompleted ? completerName : null,
+        completedAt: nextCompleted ? new Date().toISOString() : null,
         updatedById: activeMemberId || undefined,
       };
       const ok = await persistRemote(() =>
@@ -628,7 +674,7 @@ export function useFamilyData() {
         );
       }
     },
-    [activeMemberId, dataset.tasks, persistRemote, showToast]
+    [activeMemberId, dataset.members, dataset.tasks, persistRemote, showToast]
   );
 
   const saveTask = useCallback(
@@ -636,10 +682,27 @@ export function useFamilyData() {
       task: Omit<HouseholdTask, 'id' | 'familyId'> & { id?: string }
     ) => {
       const familyId = session?.familyId || dataset.family.id;
+      const rawAssignees = Array.isArray(task.assignedTo)
+        ? task.assignedTo
+        : task.assignedToId && task.assignedToId !== 'any'
+        ? [task.assignedToId]
+        : ['any'];
+      const cleanAssignees =
+        rawAssignees.length === 0 || rawAssignees.includes('any')
+          ? ['any']
+          : Array.from(new Set(rawAssignees)).slice(0, 30);
+
       const full: HouseholdTask = {
         ...task,
         id: task.id || generateId('task', familyId),
         familyId,
+        assignedTo: cleanAssignees,
+        assignedToId:
+          cleanAssignees.length === 1 && cleanAssignees[0] !== 'any'
+            ? cleanAssignees[0]
+            : null,
+        completedByName: task.completed ? task.completedByName ?? null : null,
+        completedAt: task.completed ? task.completedAt ?? null : null,
         updatedById: activeMemberId || undefined,
       };
       const ok = await persistRemote(() =>
@@ -698,25 +761,38 @@ export function useFamilyData() {
     async (candidateIds: string[], winnerId: string) => {
       const familyId = session?.familyId || dataset.family.id;
       if (!familyId) return;
-      const ok = await persistRemote(() =>
-        saveSantaWinner(
+      if (!isMarianoProfile(activeMember)) {
+        showToast('Solo Mariano puede girar la ruleta.', 'warning');
+        return;
+      }
+      try {
+        const result = await saveSantaWinner(
           familyId,
           candidateIds,
           winnerId,
           activeMemberId || winnerId
-        )
-      );
-      if (ok) {
+        );
+        if (!result.saved) {
+          showToast('Límite de 2 giros alcanzado.', 'warning');
+          return;
+        }
         const winnerName =
           dataset.members.find((m) => m.id === winnerId)?.name || 'Integrante';
-        showToast(`¡${winnerName} será Papá Noel esta Navidad!`);
+        showToast(
+          `¡${winnerName} será Papá Noel esta Navidad! (Giro ${result.spinCount} de 2)`
+        );
+      } catch {
+        showToast(
+          'No se pudo guardar el resultado en Cloud Firestore.',
+          'warning'
+        );
       }
     },
     [
+      activeMember,
       activeMemberId,
       dataset.family.id,
       dataset.members,
-      persistRemote,
       session?.familyId,
       showToast,
     ]
@@ -725,6 +801,10 @@ export function useFamilyData() {
   const handleResetSantaDraw = useCallback(async () => {
     const familyId = session?.familyId || dataset.family.id;
     if (!familyId) return;
+    if (!isMarianoProfile(activeMember)) {
+      showToast('Solo Mariano puede reiniciar el sorteo.', 'warning');
+      return;
+    }
     const validIds = (dataset.santaDraw?.candidateIds || []).filter((id) =>
       dataset.members.some((m) => m.id === id)
     );
@@ -735,6 +815,7 @@ export function useFamilyData() {
       showToast('Sorteo reiniciado. ¡Ya pueden volver a girar la ruleta!', 'info');
     }
   }, [
+    activeMember,
     activeMemberId,
     dataset.family.id,
     dataset.members,

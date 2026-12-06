@@ -13,14 +13,23 @@ import {
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { addDays, formatIsoDate, getTodayIso } from '../../data/seedData';
+import { useNowTick } from '../../hooks/useNowTick';
 import type {
   AdultAvailability,
   FamilyMember,
   TimeSlotKey,
   TransportItem,
 } from '../../types/family';
-import { formatShortDayLabel, formatSpanishDateLong } from '../../utils/dateUtils';
-import { ConfirmDialog, MemberAvatar } from '../common/UIPrimitives';
+import {
+  formatShortDayLabel,
+  formatSpanishDateLong,
+  isDateTimePast,
+} from '../../utils/dateUtils';
+import {
+  ConfirmDialog,
+  FinishedHistoryAccordion,
+  MemberAvatar,
+} from '../common/UIPrimitives';
 
 interface TransportsModuleProps {
   members: FamilyMember[];
@@ -58,6 +67,7 @@ export function TransportsModule({
   onToggleAvailability,
 }: TransportsModuleProps) {
   const isAdmin = activeMember.role === 'admin';
+  const now = useNowTick();
   const todayIso = getTodayIso();
 
   const [filter, setFilter] = useState<'todos' | 'hoy' | 'sin_asignar'>('todos');
@@ -90,6 +100,13 @@ export function TransportsModule({
       return true;
     })
     .sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
+
+  const activeTransports = filteredTransports.filter(
+    (tr) => !isDateTimePast(tr.date, tr.time, now)
+  );
+  const finishedTransports = filteredTransports
+    .filter((tr) => isDateTimePast(tr.date, tr.time, now))
+    .reverse();
 
   function getAvailableAdultsFor(targetDate: string, targetSlot: TimeSlotKey) {
     return adults.filter((adult) => {
@@ -191,147 +208,200 @@ export function TransportsModule({
         ))}
       </div>
 
-      {/* Lista de Traslados */}
-      {filteredTransports.length === 0 ? (
-        <div className="nido-card bg-white rounded-3xl border border-[#E6E1D6] p-8 text-center">
-          <Car className="w-10 h-10 text-[#4B5853] mx-auto mb-3" aria-hidden="true" />
-          <p className="nido-subtitle text-xl font-bold text-[#1C2522]">
-            No hay traslados en esta vista
-          </p>
-          <p className="nido-body text-base text-[#4B5853] mt-1">
-            Probá seleccionando "Todos los traslados" o agregá uno nuevo.
-          </p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          {filteredTransports.map((tr) => {
-            const passenger = getMember(tr.forMemberId);
-            const driver = getMember(tr.assignedToId);
-            const availableAdults = getAvailableAdultsFor(tr.date, tr.slot);
+      {/* Lista de Traslados activos / próximos + Historial colapsable */}
+      {(() => {
+        const renderTransportCard = (tr: TransportItem, isPast: boolean) => {
+          const passenger = getMember(tr.forMemberId);
+          const driver = getMember(tr.assignedToId);
+          const availableAdults = getAvailableAdultsFor(tr.date, tr.slot);
+          const isAttenuated = tr.completed || isPast;
 
-            return (
-              <article
-                key={tr.id}
-                className={`nido-card bg-white rounded-3xl border p-6 flex flex-col justify-between gap-4 ${
-                  tr.completed ? 'border-[#D4CEC2] opacity-80' : 'border-[#E6E1D6]'
-                }`}
-              >
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
+          return (
+            <article
+              key={tr.id}
+              className={`nido-card rounded-3xl border p-6 flex flex-col justify-between gap-4 transition-colors ${
+                isAttenuated
+                  ? 'bg-[#F7F4ED] border-[#D4CEC2] opacity-90'
+                  : 'bg-white border-[#E6E1D6]'
+              }`}
+            >
+              <div className="space-y-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
                       <p className="nido-meta text-sm font-bold text-[#2D6A4F] tabular-nums">
                         {formatSpanishDateLong(tr.date)} · {tr.time} hs
                       </p>
-                      <h2
-                        className={`nido-subtitle text-xl font-bold mt-1 ${
-                          tr.completed ? 'line-through text-[#4B5853]' : 'text-[#1C2522]'
-                        }`}
-                      >
-                        {tr.title}
-                      </h2>
-                    </div>
-                    {passenger && (
-                      <div className="flex items-center gap-2 shrink-0">
-                        <MemberAvatar member={passenger} size="sm" />
-                        <span className="text-sm font-semibold text-[#4B5853]">
-                          {passenger.name}
+                      {isPast && (
+                        <span className="inline-flex items-center gap-1 rounded-lg bg-[#E7E2D8] text-[#3B4440] px-2.5 py-0.5 text-xs font-bold">
+                          <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Finalizado</span>
                         </span>
-                      </div>
-                    )}
+                      )}
+                    </div>
+                    <h2
+                      className={`nido-subtitle text-xl font-bold mt-1 ${
+                        tr.completed
+                          ? 'line-through text-[#4B5853]'
+                          : isPast
+                          ? 'text-[#3F4A46]'
+                          : 'text-[#1C2522]'
+                      }`}
+                    >
+                      {tr.title}
+                    </h2>
                   </div>
-
-                  <p className="nido-body text-base text-[#4B5853] flex items-start gap-2">
-                    <MapPin className="w-5 h-5 shrink-0 mt-0.5 text-[#2B5B84]" aria-hidden="true" />
-                    <span>{tr.location}</span>
-                  </p>
-
-                  {tr.notes && (
-                    <p className="nido-meta text-sm text-[#4B5853] bg-[#FBF9F5] p-3 rounded-2xl border border-[#EFECE4]">
-                      {tr.notes}
-                    </p>
+                  {passenger && (
+                    <div className="flex items-center gap-2 shrink-0">
+                      <MemberAvatar member={passenger} size="sm" />
+                      <span
+                        translate="no"
+                        className="text-sm font-semibold text-[#4B5853] notranslate"
+                      >
+                        {passenger.name}
+                      </span>
+                    </div>
                   )}
                 </div>
 
-                <div className="pt-4 border-t border-[#EFECE4] space-y-3">
-                  {driver ? (
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex items-center gap-2.5">
-                        <MemberAvatar member={driver} size="sm" />
-                        <div>
-                          <p className="text-xs font-semibold text-[#4B5853]">Responsable</p>
-                          <p className="text-base font-bold text-[#1E4B37]">
-                            Se encarga {driver.name}
-                          </p>
-                        </div>
-                      </div>
+                <p className="nido-body text-base text-[#4B5853] flex items-start gap-2">
+                  <MapPin
+                    className="w-5 h-5 shrink-0 mt-0.5 text-[#2B5B84]"
+                    aria-hidden="true"
+                  />
+                  <span>{tr.location}</span>
+                </p>
 
-                      {isAdmin && (
-                        <button
-                          type="button"
-                          onClick={() => onToggleCompleted(tr.id)}
-                          className={`min-h-[44px] px-4 py-2 rounded-2xl font-semibold text-sm flex items-center gap-1.5 transition-colors ${
-                            tr.completed
-                              ? 'bg-[#E8F3ED] text-[#1E4B37]'
-                              : 'border border-[#D4CEC2] bg-[#FBF9F5] hover:bg-[#F3EFE6] text-[#1C2522]'
-                          }`}
-                        >
-                          <Check className="w-4 h-4" aria-hidden="true" />
-                          <span>{tr.completed ? 'Realizado' : 'Marcar listo'}</span>
-                        </button>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
-                      <div className="p-3.5 rounded-2xl bg-[#FEF4E6] text-[#7C460B] text-sm font-medium">
-                        <p className="font-bold">Todavía sin responsable asignado</p>
-                        <p className="mt-0.5">
-                          {availableAdults.length > 0
-                            ? `Disponibles en este horario (${SLOT_LABELS[tr.slot]}): ${availableAdults
-                                .map((a) => a.name)
-                                .join(', ')}`
-                            : `Ningún adulto marcó disponible en ${SLOT_LABELS[tr.slot]} todavía.`}
+                {tr.notes && (
+                  <p className="nido-meta text-sm text-[#4B5853] bg-[#FBF9F5] p-3 rounded-2xl border border-[#EFECE4]">
+                    {tr.notes}
+                  </p>
+                )}
+              </div>
+
+              <div className="pt-4 border-t border-[#EFECE4] space-y-3">
+                {driver ? (
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5">
+                      <MemberAvatar member={driver} size="sm" />
+                      <div>
+                        <p className="text-xs font-semibold text-[#4B5853]">
+                          Responsable
+                        </p>
+                        <p className="text-base font-bold text-[#1E4B37]">
+                          Se encarga {driver.name}
                         </p>
                       </div>
-
-                      {isAdmin && (
-                        <button
-                          type="button"
-                          onClick={() => onClaimTransport(tr.id, activeMember.id)}
-                          className="nido-btn w-full min-h-[54px] px-5 py-3 rounded-2xl bg-[#2D6A4F] hover:bg-[#23543E] text-white font-bold text-lg flex items-center justify-center gap-2 transition-colors"
-                        >
-                          <CheckCircle2 className="w-6 h-6" aria-hidden="true" />
-                          <span>Yo me encargo</span>
-                        </button>
-                      )}
                     </div>
-                  )}
 
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => onToggleCompleted(tr.id)}
+                        className={`min-h-[44px] px-4 py-2 rounded-2xl font-semibold text-sm flex items-center gap-1.5 transition-colors ${
+                          tr.completed
+                            ? 'bg-[#E8F3ED] text-[#1E4B37]'
+                            : 'border border-[#D4CEC2] bg-[#FBF9F5] hover:bg-[#F3EFE6] text-[#1C2522]'
+                        }`}
+                      >
+                        <Check className="w-4 h-4" aria-hidden="true" />
+                        <span>{tr.completed ? 'Realizado' : 'Marcar listo'}</span>
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {isPast ? (
+                      <div className="p-3.5 rounded-2xl bg-[#EFECE4] text-[#4B5853] text-sm font-medium">
+                        <p className="font-bold">
+                          Horario pasado · Sin responsable asignado
+                        </p>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="p-3.5 rounded-2xl bg-[#FEF4E6] text-[#7C460B] text-sm font-medium">
+                          <p className="font-bold">
+                            Todavía sin responsable asignado
+                          </p>
+                          <p className="mt-0.5">
+                            {availableAdults.length > 0
+                              ? `Disponibles en este horario (${SLOT_LABELS[tr.slot]}): ${availableAdults
+                                  .map((a) => a.name)
+                                  .join(', ')}`
+                              : `Ningún adulto marcó disponible en ${SLOT_LABELS[tr.slot]} todavía.`}
+                          </p>
+                        </div>
+
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => onClaimTransport(tr.id, activeMember.id)}
+                            className="nido-btn w-full min-h-[54px] px-5 py-3 rounded-2xl bg-[#2D6A4F] hover:bg-[#23543E] text-white font-bold text-lg flex items-center justify-center gap-2 transition-colors"
+                          >
+                            <CheckCircle2 className="w-6 h-6" aria-hidden="true" />
+                            <span>Yo me encargo</span>
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap justify-end gap-2 pt-1">
                   {isAdmin && (
-                    <div className="flex flex-wrap justify-end gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => openEditForm(tr)}
-                        className="min-h-[44px] px-4 py-2 rounded-xl border border-[#D4CEC2] bg-[#FBF9F5] hover:bg-[#F3EFE6] text-[#1C2522] font-semibold text-sm flex items-center gap-1.5"
-                      >
-                        <Pencil className="w-4 h-4" aria-hidden="true" />
-                        <span>Editar</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDelete(tr)}
-                        className="min-h-[44px] px-4 py-2 rounded-xl border border-[#F5C2BE] bg-[#FEF3F2] hover:bg-[#FDE4E1] text-[#B42318] font-semibold text-sm flex items-center gap-1.5"
-                      >
-                        <Trash2 className="w-4 h-4" aria-hidden="true" />
-                        <span>Eliminar</span>
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => openEditForm(tr)}
+                      className="min-h-[44px] px-4 py-2 rounded-xl border border-[#D4CEC2] bg-[#FBF9F5] hover:bg-[#F3EFE6] text-[#1C2522] font-semibold text-sm flex items-center gap-1.5"
+                    >
+                      <Pencil className="w-4 h-4" aria-hidden="true" />
+                      <span>Editar</span>
+                    </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(tr)}
+                    className="min-h-[44px] px-4 py-2 rounded-xl border border-[#F5C2BE] bg-[#FEF3F2] hover:bg-[#FDE4E1] text-[#B42318] font-semibold text-sm flex items-center gap-1.5"
+                  >
+                    <Trash2 className="w-4 h-4" aria-hidden="true" />
+                    <span>Eliminar</span>
+                  </button>
                 </div>
-              </article>
-            );
-          })}
-        </div>
-      )}
+              </div>
+            </article>
+          );
+        };
+
+        return (
+          <div className="space-y-6">
+            {activeTransports.length === 0 ? (
+              <div className="nido-card bg-white rounded-3xl border border-[#E6E1D6] p-8 text-center">
+                <Car className="w-10 h-10 text-[#4B5853] mx-auto mb-3" aria-hidden="true" />
+                <p className="nido-subtitle text-xl font-bold text-[#1C2522]">
+                  {finishedTransports.length > 0
+                    ? 'No hay traslados próximos o activos'
+                    : 'No hay traslados en esta vista'}
+                </p>
+                <p className="nido-body text-base text-[#4B5853] mt-1">
+                  {finishedTransports.length > 0
+                    ? 'Podés revisar los traslados anteriores en Finalizados / Historial.'
+                    : 'Probá seleccionando "Todos los traslados" o agregá uno nuevo.'}
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                {activeTransports.map((tr) => renderTransportCard(tr, false))}
+              </div>
+            )}
+
+            <FinishedHistoryAccordion count={finishedTransports.length}>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                {finishedTransports.map((tr) => renderTransportCard(tr, true))}
+              </div>
+            </FinishedHistoryAccordion>
+          </div>
+        );
+      })()}
 
       {/* Sección de Disponibilidad Horaria de los Adultos */}
       <section className="nido-card bg-white rounded-3xl border border-[#E6E1D6] p-6 space-y-5">

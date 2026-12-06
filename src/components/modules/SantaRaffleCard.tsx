@@ -1,13 +1,17 @@
 import {
   Award,
   Check,
+  Lock,
+  PartyPopper,
   RotateCcw,
   Sparkles,
   TreePine,
   UserMinus,
   UserPlus,
+  X,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import confetti from 'canvas-confetti';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FamilyMember, SantaDrawState } from '../../types/family';
 import { ConfirmDialog, MemberAvatar } from '../common/UIPrimitives';
 
@@ -24,6 +28,8 @@ interface SliceColor {
   fill: string;
   text: string;
 }
+
+const MAX_SPINS = 2;
 
 const SLICE_PALETTE: SliceColor[] = [
   { fill: '#2D6A4F', text: '#FFFFFF' }, // Verde pino Nido
@@ -71,6 +77,10 @@ function formatDrawDate(iso: string | null | undefined): string {
   }).format(date);
 }
 
+export function isMarianoProfile(member: FamilyMember | null | undefined): boolean {
+  return (member?.name || '').trim().toLowerCase() === 'mariano';
+}
+
 export function SantaRaffleCard({
   members,
   activeMember,
@@ -80,6 +90,16 @@ export function SantaRaffleCard({
   onResetDraw,
 }: SantaRaffleCardProps) {
   const currentYear = santaDraw?.year || new Date().getFullYear();
+  const isMariano = isMarianoProfile(activeMember);
+
+  const spinCount = useMemo(() => {
+    if (typeof santaDraw?.spinCount === 'number') {
+      return Math.max(0, Math.min(MAX_SPINS, santaDraw.spinCount));
+    }
+    return santaDraw?.winnerId ? 1 : 0;
+  }, [santaDraw?.spinCount, santaDraw?.winnerId]);
+
+  const limitReached = spinCount >= MAX_SPINS;
 
   const candidates = useMemo(() => {
     const rawIds = santaDraw?.candidateIds || [];
@@ -106,6 +126,9 @@ export function SantaRaffleCard({
   const [isToggling, setIsToggling] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [pendingWinnerId, setPendingWinnerId] = useState<string | null>(null);
+  const [celebrationWinner, setCelebrationWinner] = useState<FamilyMember | null>(
+    null
+  );
   const [rotation, setRotation] = useState<number>(() => {
     if (!santaDraw?.winnerId || candidates.length === 0) return 0;
     const idx = candidates.findIndex((c) => c.id === santaDraw.winnerId);
@@ -115,27 +138,97 @@ export function SantaRaffleCard({
   });
 
   const spinTimeoutRef = useRef<number | null>(null);
+  const remoteModalTimeoutRef = useRef<number | null>(null);
+  const confettiTimeoutsRef = useRef<number[]>([]);
   const localSpinActiveRef = useRef(false);
-  const prevWinnerIdRef = useRef<string | null>(santaDraw?.winnerId ?? null);
+  const prevDrawnAtRef = useRef<string | null>(santaDraw?.drawnAt ?? null);
+
+  const launchFestiveConfetti = useCallback(() => {
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReducedMotion) return;
+
+    const colors = ['#B42318', '#2D6A4F', '#E6B87A', '#FFFFFF', '#D97706'];
+    confetti({
+      particleCount: 110,
+      spread: 85,
+      origin: { y: 0.55 },
+      colors,
+      zIndex: 80,
+      disableForReducedMotion: true,
+    });
+
+    const t1 = window.setTimeout(() => {
+      confetti({
+        particleCount: 55,
+        angle: 60,
+        spread: 60,
+        origin: { x: 0.1, y: 0.65 },
+        colors,
+        zIndex: 80,
+        disableForReducedMotion: true,
+      });
+      confetti({
+        particleCount: 55,
+        angle: 120,
+        spread: 60,
+        origin: { x: 0.9, y: 0.65 },
+        colors,
+        zIndex: 80,
+        disableForReducedMotion: true,
+      });
+    }, 260);
+
+    const t2 = window.setTimeout(() => {
+      confetti({
+        particleCount: 70,
+        spread: 100,
+        origin: { y: 0.45 },
+        colors,
+        zIndex: 80,
+        disableForReducedMotion: true,
+      });
+    }, 620);
+
+    confettiTimeoutsRef.current.push(t1, t2);
+  }, []);
 
   useEffect(() => {
     return () => {
       if (spinTimeoutRef.current !== null) {
         window.clearTimeout(spinTimeoutRef.current);
       }
+      if (remoteModalTimeoutRef.current !== null) {
+        window.clearTimeout(remoteModalTimeoutRef.current);
+      }
+      confettiTimeoutsRef.current.forEach((id) => window.clearTimeout(id));
     };
   }, []);
 
-  // Sincronizar ángulo de la ruleta si otro integrante giró la ruleta en tiempo real
+  useEffect(() => {
+    if (!celebrationWinner) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setCelebrationWinner(null);
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [celebrationWinner]);
+
+  // Sincronizar ángulo de la ruleta si Mariano giró la ruleta desde otro dispositivo
   useEffect(() => {
     const incomingWinnerId = santaDraw?.winnerId ?? null;
-    const prevWinnerId = prevWinnerIdRef.current;
-    prevWinnerIdRef.current = incomingWinnerId;
+    const incomingDrawnAt = santaDraw?.drawnAt ?? null;
+    const prevDrawnAt = prevDrawnAtRef.current;
+    prevDrawnAtRef.current = incomingDrawnAt;
 
-    if (!incomingWinnerId) {
-      if (prevWinnerId !== null && !localSpinActiveRef.current) {
+    if (!incomingWinnerId || !incomingDrawnAt) {
+      if (prevDrawnAt !== null && !localSpinActiveRef.current) {
         setIsSpinning(false);
         setPendingWinnerId(null);
+        setCelebrationWinner(null);
       }
       return;
     }
@@ -150,22 +243,22 @@ export function SantaRaffleCard({
     const sliceAngle = 360 / candidates.length;
     const targetMod = ((360 - idx * sliceAngle) % 360 + 360) % 360;
 
-    if (prevWinnerId === null) {
-      // Animar suavemente en otros dispositivos cuando aparece un nuevo ganador
+    if (incomingDrawnAt !== prevDrawnAt) {
       setRotation((current) => {
         const currentMod = ((current % 360) + 360) % 360;
         const deltaMod = (targetMod - currentMod + 360) % 360;
         return current + 3 * 360 + deltaMod;
       });
-    } else {
-      setRotation((current) => {
-        const currentMod = ((current % 360) + 360) % 360;
-        if (Math.abs(currentMod - targetMod) < 1) return current;
-        const deltaMod = (targetMod - currentMod + 360) % 360;
-        return current + deltaMod;
-      });
+      const remoteWinner = candidates[idx];
+      if (remoteModalTimeoutRef.current !== null) {
+        window.clearTimeout(remoteModalTimeoutRef.current);
+      }
+      remoteModalTimeoutRef.current = window.setTimeout(() => {
+        setCelebrationWinner(remoteWinner);
+        launchFestiveConfetti();
+      }, 650);
     }
-  }, [candidates, santaDraw?.winnerId]);
+  }, [candidates, launchFestiveConfetti, santaDraw?.drawnAt, santaDraw?.winnerId]);
 
   const sliceColors = useMemo(() => {
     return candidates.map((_, idx) => {
@@ -182,7 +275,7 @@ export function SantaRaffleCard({
   }, [candidates]);
 
   async function handleToggleParticipation() {
-    if (isSpinning || winnerMember || isToggling) return;
+    if (isSpinning || winnerMember || spinCount > 0 || isToggling) return;
     setIsToggling(true);
     try {
       await onToggleCandidate(activeMember.id);
@@ -192,7 +285,9 @@ export function SantaRaffleCard({
   }
 
   function handleSpinWheel() {
-    if (candidates.length < 2 || isSpinning || winnerMember) return;
+    if (!isMariano || limitReached || candidates.length < 2 || isSpinning) {
+      return;
+    }
 
     const prefersReducedMotion =
       typeof window !== 'undefined' &&
@@ -213,6 +308,7 @@ export function SantaRaffleCard({
     localSpinActiveRef.current = true;
     setIsSpinning(true);
     setPendingWinnerId(chosen.id);
+    setCelebrationWinner(null);
 
     setRotation((current) => {
       const currentMod = ((current % 360) + 360) % 360;
@@ -228,6 +324,8 @@ export function SantaRaffleCard({
             candidates.map((c) => c.id),
             chosen.id
           );
+          setCelebrationWinner(chosen);
+          launchFestiveConfetti();
         } finally {
           localSpinActiveRef.current = false;
           setIsSpinning(false);
@@ -243,6 +341,8 @@ export function SantaRaffleCard({
   const sliceAngle = candidates.length > 0 ? 360 / candidates.length : 60;
   const displayWinner = winnerMember && !isSpinning ? winnerMember : null;
   const formattedDate = formatDrawDate(santaDraw?.drawnAt);
+  const spinDisabled =
+    !isMariano || limitReached || candidates.length < 2 || isSpinning;
 
   return (
     <section
@@ -263,7 +363,7 @@ export function SantaRaffleCard({
               Sorteo de Papá Noel
             </h2>
             <p className="nido-body text-base text-[#4B5853] mt-1">
-              Postulate de forma voluntaria, girá la ruleta en tiempo real y descubrí quién se disfraza esta Navidad {currentYear}.
+              Postulate de forma voluntaria y descubrí quién se disfraza esta Navidad {currentYear}. Máximo {MAX_SPINS} giros por sorteo.
             </p>
           </div>
         </div>
@@ -272,7 +372,9 @@ export function SantaRaffleCard({
         <button
           type="button"
           onClick={handleToggleParticipation}
-          disabled={isSpinning || isToggling || Boolean(displayWinner)}
+          disabled={
+            isSpinning || isToggling || Boolean(displayWinner) || spinCount > 0
+          }
           className={`min-h-[52px] px-5 py-3 rounded-2xl font-bold text-base flex items-center justify-center gap-2.5 transition-colors whitespace-nowrap shrink-0 disabled:opacity-55 disabled:cursor-not-allowed ${
             isEnrolled
               ? 'border border-[#D4CEC2] bg-[#FBF9F5] hover:bg-[#FEF3F2] hover:border-[#F5C2BE] hover:text-[#B42318] text-[#1C2522]'
@@ -305,26 +407,48 @@ export function SantaRaffleCard({
             <div>
               <p className="text-sm font-bold text-[#9A5B13] flex items-center gap-1.5">
                 <Sparkles className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>¡Papá Noel elegido para Navidad {currentYear}!</span>
+                <span>
+                  {limitReached
+                    ? `Ganador definitivo de Navidad ${currentYear} (2 de 2 giros)`
+                    : `¡Papá Noel elegido para Navidad ${currentYear}! (Giro ${spinCount} de ${MAX_SPINS})`}
+                </span>
               </p>
               <h3 className="font-display text-2xl sm:text-3xl font-bold text-[#5E3507] mt-0.5">
-                ¡<span translate="no" className="notranslate">{displayWinner.name}</span> será Papá Noel esta Navidad!
+                🎅 ¡
+                <span translate="no" className="notranslate">
+                  {displayWinner.name}
+                </span>{' '}
+                será Papá Noel esta Navidad! 🎄
               </h3>
               <p className="text-sm font-medium text-[#7C460B] mt-1">
                 {displayWinner.relation}
                 {formattedDate ? ` · Sorteado el ${formattedDate}` : ''}
+                {!limitReached && isMariano
+                  ? ' · Si salió repetido, te queda 1 giro más.'
+                  : ''}
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setConfirmResetOpen(true)}
-            className="min-h-[48px] px-5 py-2.5 rounded-2xl border border-[#E6B87A] bg-white hover:bg-[#FAF4EA] text-[#5E3507] font-semibold text-base flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
-          >
-            <RotateCcw className="w-5 h-5" aria-hidden="true" />
-            <span>Reiniciar sorteo</span>
-          </button>
+          <div className="flex flex-col items-stretch sm:items-end gap-1.5 shrink-0">
+            <button
+              type="button"
+              disabled={!isMariano || isSpinning}
+              onClick={() => {
+                if (!isMariano || isSpinning) return;
+                setConfirmResetOpen(true);
+              }}
+              className="min-h-[48px] px-5 py-2.5 rounded-2xl border border-[#E6B87A] bg-white hover:bg-[#FAF4EA] text-[#5E3507] font-semibold text-base flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <RotateCcw className="w-5 h-5" aria-hidden="true" />
+              <span>Reiniciar sorteo</span>
+            </button>
+            {!isMariano && (
+              <span className="text-xs font-semibold text-[#7C460B]">
+                Solo Mariano puede reiniciar
+              </span>
+            )}
+          </div>
         </div>
       )}
 
@@ -501,25 +625,57 @@ export function SantaRaffleCard({
             </svg>
           </div>
 
-          {/* Botón principal Girar ruleta */}
-          <div className="w-full max-w-[340px] space-y-2 text-center">
+          {/* Botón principal Girar ruleta + contador de giros */}
+          <div className="w-full max-w-[340px] space-y-2.5 text-center">
+            <div className="flex items-center justify-center gap-2 text-sm font-bold text-[#4B5853] tabular-nums">
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1 border ${
+                  limitReached
+                    ? 'bg-[#FEF3F2] border-[#F5C2BE] text-[#B42318]'
+                    : 'bg-[#FBF9F5] border-[#E6E1D6] text-[#1C2522]'
+                }`}
+              >
+                {spinCount === 0
+                  ? `Giros usados: 0 de ${MAX_SPINS}`
+                  : `Giro ${spinCount} de ${MAX_SPINS}`}
+              </span>
+            </div>
+
             <button
               type="button"
               onClick={handleSpinWheel}
-              disabled={candidates.length < 2 || isSpinning || Boolean(displayWinner)}
+              disabled={spinDisabled}
               className="nido-btn w-full min-h-[56px] px-6 py-3 rounded-2xl bg-[#B42318] hover:bg-[#931C13] text-white font-bold text-lg flex items-center justify-center gap-2.5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-xs"
             >
-              <TreePine className="w-6 h-6 shrink-0" aria-hidden="true" />
+              {!isMariano || limitReached ? (
+                <Lock className="w-5 h-5 shrink-0" aria-hidden="true" />
+              ) : (
+                <TreePine className="w-6 h-6 shrink-0" aria-hidden="true" />
+              )}
               <span>
                 {isSpinning
                   ? 'Girando la ruleta...'
-                  : displayWinner
-                  ? 'Sorteo completado'
+                  : limitReached
+                  ? 'Límite de 2 giros alcanzado'
+                  : spinCount === 1
+                  ? 'Girar ruleta (Giro 2 de 2)'
                   : 'Girar ruleta'}
               </span>
             </button>
 
-            {candidates.length < 2 && !displayWinner && (
+            {!isMariano && (
+              <p className="text-sm font-bold text-[#9A5B13]">
+                Solo Mariano puede girar la ruleta
+              </p>
+            )}
+
+            {isMariano && limitReached && (
+              <p className="text-sm font-bold text-[#B42318]">
+                Límite de 2 giros alcanzado · Ganador definitivo fijado
+              </p>
+            )}
+
+            {isMariano && !limitReached && candidates.length < 2 && (
               <p className="text-sm font-medium text-[#4B5853]">
                 {candidates.length === 0
                   ? 'Todavía no hay postulados. Sumate arriba para empezar.'
@@ -589,7 +745,7 @@ export function SantaRaffleCard({
                       {isWinner ? (
                         <span className="inline-flex items-center gap-1 text-xs font-bold text-[#9A5B13]">
                           <Check className="w-4 h-4" aria-hidden="true" />
-                          <span>Papá Noel</span>
+                          <span>{limitReached ? 'Definitivo' : 'Papá Noel'}</span>
                         </span>
                       ) : (
                         <span
@@ -607,20 +763,98 @@ export function SantaRaffleCard({
 
           {displayWinner && (
             <p className="text-sm text-[#4B5853]">
-              ¿Querés hacer otro sorteo o sumar más participantes? Tocá «Reiniciar sorteo» para volver a habilitar la ruleta.
+              {limitReached
+                ? 'Se completaron los 2 giros máximos y quedó definido el ganador de esta Navidad.'
+                : isMariano
+                ? 'Si salió repetido, podés girar 1 vez más con «Girar ruleta (Giro 2 de 2)» o reiniciar el sorteo.'
+                : 'Solo Mariano puede volver a girar (máximo 2 giros) o reiniciar el sorteo.'}
             </p>
           )}
         </div>
       </div>
 
+      {/* Modal gigante festivo con confeti */}
+      {celebrationWinner && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="santa-winner-modal-title"
+          className="fixed inset-0 z-70 flex items-center justify-center p-4 bg-[#1C2522]/60 backdrop-blur-xs"
+          onClick={() => setCelebrationWinner(null)}
+        >
+          <div
+            className="relative w-full max-w-xl rounded-[2rem] border-4 border-[#E6B87A] bg-[#FEF4E6] p-7 sm:p-10 text-center shadow-2xl space-y-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setCelebrationWinner(null)}
+              aria-label="Cerrar cartel del ganador"
+              className="absolute top-4 right-4 min-h-[44px] min-w-[44px] px-3 py-2 rounded-xl bg-white/90 hover:bg-white border border-[#E6B87A] text-[#5E3507] font-semibold text-sm flex items-center justify-center gap-1"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+              <span>Cerrar</span>
+            </button>
+
+            <div className="flex flex-col items-center gap-4 pt-2">
+              <div className="inline-flex items-center gap-2 rounded-2xl bg-[#B42318] text-white px-4 py-1.5 text-sm font-bold shadow-xs">
+                <PartyPopper className="w-4 h-4" aria-hidden="true" />
+                <span>
+                  {limitReached
+                    ? `Ganador definitivo · Giro 2 de ${MAX_SPINS}`
+                    : `Navidad ${currentYear} · Giro ${spinCount} de ${MAX_SPINS}`}
+                </span>
+              </div>
+
+              <div className="p-1.5 rounded-full bg-white shadow-md">
+                <MemberAvatar member={celebrationWinner} size="xl" />
+              </div>
+
+              <h2
+                id="santa-winner-modal-title"
+                className="font-display text-3xl sm:text-5xl font-extrabold text-[#5E3507] leading-tight"
+              >
+                🎅 ¡
+                <span translate="no" className="notranslate text-[#B42318]">
+                  {celebrationWinner.name}
+                </span>{' '}
+                será Papá Noel esta Navidad! 🎄
+              </h2>
+
+              <p className="text-base sm:text-lg font-semibold text-[#7C460B]">
+                {celebrationWinner.relation}
+                {limitReached
+                  ? ' · Resultado definitivo del sorteo familiar'
+                  : ' · ¡A preparar el traje y la bolsa de regalos!'}
+              </p>
+            </div>
+
+            <div className="pt-2 flex justify-center">
+              <button
+                type="button"
+                onClick={() => setCelebrationWinner(null)}
+                className="nido-btn min-h-[54px] min-w-[200px] px-8 py-3 rounded-2xl bg-[#2D6A4F] hover:bg-[#23543E] text-white font-bold text-lg shadow-sm"
+              >
+                Cerrar cartel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <ConfirmDialog
         open={confirmResetOpen}
         title="¿Reiniciar el sorteo de Papá Noel?"
-        description="Se borrará el ganador actual en todos los celulares de la familia para que puedan volver a girar la ruleta o cambiar los postulados."
+        description="Se borrará el ganador actual y el contador de giros volverá a 0 en todos los celulares de la familia."
         confirmLabel="Sí, reiniciar sorteo"
         onCancel={() => setConfirmResetOpen(false)}
         onConfirm={async () => {
+          if (!isMariano) {
+            setConfirmResetOpen(false);
+            return;
+          }
           await onResetDraw();
+          setCelebrationWinner(null);
           setConfirmResetOpen(false);
         }}
       />

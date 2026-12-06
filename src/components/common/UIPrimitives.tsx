@@ -1,5 +1,13 @@
-import { CheckCircle2, Info, AlertTriangle, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  History,
+  Info,
+  X,
+} from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { MEMBER_COLORS } from '../../data/seedData';
 import type { FamilyMember, ToastNotification } from '../../types/family';
 import { PresetAvatarSvg } from './AvatarPresets';
@@ -185,3 +193,69 @@ export function ConfirmDialog({
     </div>
   );
 }
+
+interface FinishedHistoryAccordionProps {
+  count: number;
+  children: ReactNode;
+  compact?: boolean;
+}
+
+export function FinishedHistoryAccordion({
+  count,
+  children,
+  compact = false,
+}: FinishedHistoryAccordionProps) {
+  const [expanded, setExpanded] = useState(false);
+
+  if (count <= 0) return null;
+
+  return (
+    <section className="rounded-3xl border border-[#D4CEC2] bg-[#F7F4ED] overflow-hidden">
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((prev) => !prev)}
+        className={`w-full flex items-center justify-between gap-3 text-left transition-colors hover:bg-[#EFEBE0] ${
+          compact ? 'min-h-[48px] px-4 py-3' : 'min-h-[56px] px-5 sm:px-6 py-4'
+        }`}
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <div
+            className={`${
+              compact ? 'w-8 h-8 rounded-xl' : 'w-10 h-10 rounded-2xl'
+            } bg-[#E7E2D8] text-[#3B4440] flex items-center justify-center shrink-0`}
+          >
+            <History className={compact ? 'w-4 h-4' : 'w-5 h-5'} aria-hidden="true" />
+          </div>
+          <span
+            className={`font-bold text-[#1C2522] truncate ${
+              compact ? 'text-base' : 'nido-subtitle text-lg sm:text-xl'
+            }`}
+          >
+            Finalizados / Historial ({count})
+          </span>
+        </div>
+
+        <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#4B5853] shrink-0">
+          <span>{expanded ? 'Ocultar' : 'Ver historial'}</span>
+          {expanded ? (
+            <ChevronUp className="w-5 h-5" aria-hidden="true" />
+          ) : (
+            <ChevronDown className="w-5 h-5" aria-hidden="true" />
+          )}
+        </span>
+      </button>
+
+      {expanded && (
+        <div
+          className={`border-t border-[#E2DDD2] ${
+            compact ? 'p-3.5' : 'p-5 sm:p-6'
+          }`}
+        >
+          {children}
+        </div>
+      )}
+    </section>
+  );
+}
+

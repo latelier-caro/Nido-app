@@ -1,5 +1,6 @@
 import {
   AlertCircle,
+  Clock,
   ExternalLink,
   HeartPulse,
   MapPin,
@@ -12,9 +13,14 @@ import {
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { getTodayIso } from '../../data/seedData';
+import { useNowTick } from '../../hooks/useNowTick';
 import type { FamilyMember, MedicalAppointment } from '../../types/family';
-import { formatSpanishDateLong } from '../../utils/dateUtils';
-import { ConfirmDialog, MemberAvatar } from '../common/UIPrimitives';
+import { formatSpanishDateLong, isDateTimePast } from '../../utils/dateUtils';
+import {
+  ConfirmDialog,
+  FinishedHistoryAccordion,
+  MemberAvatar,
+} from '../common/UIPrimitives';
 
 interface MedicalModuleProps {
   members: FamilyMember[];
@@ -34,6 +40,7 @@ export function MedicalModule({
   onDeleteAppointment,
 }: MedicalModuleProps) {
   const isAdmin = activeMember.role === 'admin';
+  const now = useNowTick();
   const todayIso = getTodayIso();
 
   const [formOpen, setFormOpen] = useState(false);
@@ -55,6 +62,13 @@ export function MedicalModule({
   const sortedAppointments = [...appointments].sort((a, b) =>
     `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`)
   );
+
+  const activeAppointments = sortedAppointments.filter(
+    (appt) => !isDateTimePast(appt.date, appt.time, now)
+  );
+  const finishedAppointments = sortedAppointments
+    .filter((appt) => isDateTimePast(appt.date, appt.time, now))
+    .reverse();
 
   function openNewForm() {
     setEditing(null);
@@ -123,74 +137,91 @@ export function MedicalModule({
         )}
       </div>
 
-      {sortedAppointments.length === 0 ? (
-        <div className="nido-card bg-white rounded-3xl border border-[#E6E1D6] p-8 text-center">
-          <HeartPulse className="w-10 h-10 text-[#2B5B84] mx-auto mb-3" aria-hidden="true" />
-          <p className="nido-subtitle text-xl font-bold text-[#1C2522]">
-            No hay turnos médicos registrados
-          </p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {sortedAppointments.map((appt) => {
-            const patient = getMember(appt.patientId);
-            const companion = getMember(appt.companionId);
-            const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-              appt.address
-            )}`;
+      {(() => {
+        const renderAppointmentCard = (
+          appt: MedicalAppointment,
+          isFinished: boolean
+        ) => {
+          const patient = getMember(appt.patientId);
+          const companion = getMember(appt.companionId);
+          const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+            appt.address
+          )}`;
 
-            return (
-              <article
-                key={appt.id}
-                className="nido-card bg-white rounded-3xl border border-[#E6E1D6] p-6 flex flex-col justify-between gap-5"
-              >
-                <div className="space-y-4">
-                  {/* Paciente y Fecha/Hora */}
-                  <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#EFECE4]">
-                    <div className="flex items-center gap-3">
-                      <MemberAvatar member={patient} size="md" />
-                      <div>
-                        <p className="text-sm font-semibold text-[#4B5853]">Paciente</p>
-                        <h2 className="nido-subtitle text-xl font-bold text-[#1C2522]">
-                          {patient?.name || 'Integrante'}
-                        </h2>
-                      </div>
-                    </div>
-
-                    <div className="text-left sm:text-right">
-                      <p className="nido-meta text-base font-bold text-[#2B5B84] tabular-nums">
-                        {formatSpanishDateLong(appt.date)}
-                      </p>
-                      <p className="nido-subtitle text-2xl font-bold text-[#1C2522] tabular-nums">
-                        {appt.time} hs
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Médico / Especialidad */}
-                  <div className="flex items-start gap-3">
-                    <Stethoscope
-                      className="w-6 h-6 text-[#2D6A4F] shrink-0 mt-0.5"
-                      aria-hidden="true"
-                    />
+          return (
+            <article
+              key={appt.id}
+              className={`nido-card rounded-3xl border p-6 flex flex-col justify-between gap-5 transition-colors ${
+                isFinished
+                  ? 'bg-white/85 border-[#D4CEC2] opacity-90'
+                  : 'bg-white border-[#E6E1D6]'
+              }`}
+            >
+              <div className="space-y-4">
+                {/* Paciente y Fecha/Hora */}
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#EFECE4]">
+                  <div className="flex items-center gap-3">
+                    <MemberAvatar member={patient} size="md" />
                     <div>
-                      <p className="nido-body text-lg font-bold text-[#1C2522]">
-                        {appt.specialty}
+                      <p className="text-sm font-semibold text-[#4B5853]">
+                        Paciente
                       </p>
-                      <p className="nido-body text-base text-[#4B5853]">{appt.doctorName}</p>
+                      <h2
+                        translate="no"
+                        className="nido-subtitle text-xl font-bold text-[#1C2522] notranslate"
+                      >
+                        {patient?.name || 'Integrante'}
+                      </h2>
                     </div>
                   </div>
 
-                  {/* Dirección */}
-                  <div className="flex items-start gap-3">
-                    <MapPin
-                      className="w-6 h-6 text-[#2B5B84] shrink-0 mt-0.5"
-                      aria-hidden="true"
-                    />
-                    <div className="space-y-2 flex-1">
-                      <p className="nido-body text-base font-medium text-[#1C2522]">
-                        {appt.address}
-                      </p>
+                  <div className="text-left sm:text-right">
+                    {isFinished && (
+                      <span className="inline-flex items-center gap-1 rounded-lg bg-[#E7E2D8] text-[#3B4440] px-2.5 py-0.5 text-xs font-bold mb-1">
+                        <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Finalizado</span>
+                      </span>
+                    )}
+                    <p className="nido-meta text-base font-bold text-[#2B5B84] tabular-nums">
+                      {formatSpanishDateLong(appt.date)}
+                    </p>
+                    <p
+                      className={`nido-subtitle text-2xl font-bold tabular-nums ${
+                        isFinished ? 'text-[#3F4A46]' : 'text-[#1C2522]'
+                      }`}
+                    >
+                      {appt.time ? `${appt.time} hs` : 'Horario a confirmar'}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Médico / Especialidad */}
+                <div className="flex items-start gap-3">
+                  <Stethoscope
+                    className="w-6 h-6 text-[#2D6A4F] shrink-0 mt-0.5"
+                    aria-hidden="true"
+                  />
+                  <div>
+                    <p className="nido-body text-lg font-bold text-[#1C2522]">
+                      {appt.specialty}
+                    </p>
+                    <p className="nido-body text-base text-[#4B5853]">
+                      {appt.doctorName}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Dirección */}
+                <div className="flex items-start gap-3">
+                  <MapPin
+                    className="w-6 h-6 text-[#2B5B84] shrink-0 mt-0.5"
+                    aria-hidden="true"
+                  />
+                  <div className="space-y-2 flex-1">
+                    <p className="nido-body text-base font-medium text-[#1C2522]">
+                      {appt.address}
+                    </p>
+                    {appt.address !== 'Dirección a confirmar' && (
                       <a
                         href={mapsUrl}
                         target="_blank"
@@ -201,56 +232,99 @@ export function MedicalModule({
                         <span>Abrir en Google Maps</span>
                         <ExternalLink className="w-4 h-4" aria-hidden="true" />
                       </a>
-                    </div>
+                    )}
                   </div>
-
-                  {/* Quién acompaña */}
-                  {companion && (
-                    <div className="flex items-center gap-2.5 text-base font-semibold text-[#1C2522]">
-                      <UserCheck className="w-5 h-5 text-[#2D6A4F]" aria-hidden="true" />
-                      <span>Acompaña: {companion.name}</span>
-                    </div>
-                  )}
-
-                  {/* Recordatorio importante resaltado */}
-                  {appt.importantReminder && (
-                    <div className="p-4 rounded-2xl bg-[#FEF4E6] border border-[#E6B87A] text-[#5E3507] flex items-start gap-3">
-                      <AlertCircle className="w-6 h-6 shrink-0 mt-0.5 text-[#9A5B13]" aria-hidden="true" />
-                      <div>
-                        <p className="text-sm font-bold">Recordatorio importante</p>
-                        <p className="nido-body text-base font-semibold mt-0.5">
-                          {appt.importantReminder}
-                        </p>
-                      </div>
-                    </div>
-                  )}
                 </div>
 
-                {isAdmin && (
-                  <div className="pt-4 border-t border-[#EFECE4] flex justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => openEditForm(appt)}
-                      className="min-h-[44px] px-4 py-2 rounded-xl border border-[#D4CEC2] bg-[#FBF9F5] hover:bg-[#F3EFE6] text-[#1C2522] font-semibold text-sm flex items-center gap-1.5"
-                    >
-                      <Pencil className="w-4 h-4" aria-hidden="true" />
-                      <span>Editar</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDelete(appt)}
-                      className="min-h-[44px] px-4 py-2 rounded-xl border border-[#F5C2BE] bg-[#FEF3F2] hover:bg-[#FDE4E1] text-[#B42318] font-semibold text-sm flex items-center gap-1.5"
-                    >
-                      <Trash2 className="w-4 h-4" aria-hidden="true" />
-                      <span>Eliminar</span>
-                    </button>
+                {/* Quién acompaña */}
+                {companion && (
+                  <div className="flex items-center gap-2.5 text-base font-semibold text-[#1C2522]">
+                    <UserCheck
+                      className="w-5 h-5 text-[#2D6A4F]"
+                      aria-hidden="true"
+                    />
+                    <span>Acompaña: {companion.name}</span>
                   </div>
                 )}
-              </article>
-            );
-          })}
-        </div>
-      )}
+
+                {/* Recordatorio importante resaltado */}
+                {appt.importantReminder && (
+                  <div className="p-4 rounded-2xl bg-[#FEF4E6] border border-[#E6B87A] text-[#5E3507] flex items-start gap-3">
+                    <AlertCircle
+                      className="w-6 h-6 shrink-0 mt-0.5 text-[#9A5B13]"
+                      aria-hidden="true"
+                    />
+                    <div>
+                      <p className="text-sm font-bold">Recordatorio importante</p>
+                      <p className="nido-body text-base font-semibold mt-0.5">
+                        {appt.importantReminder}
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="pt-4 border-t border-[#EFECE4] flex justify-end gap-2">
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => openEditForm(appt)}
+                    className="min-h-[44px] px-4 py-2 rounded-xl border border-[#D4CEC2] bg-[#FBF9F5] hover:bg-[#F3EFE6] text-[#1C2522] font-semibold text-sm flex items-center gap-1.5"
+                  >
+                    <Pencil className="w-4 h-4" aria-hidden="true" />
+                    <span>Editar</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(appt)}
+                  className="min-h-[44px] px-4 py-2 rounded-xl border border-[#F5C2BE] bg-[#FEF3F2] hover:bg-[#FDE4E1] text-[#B42318] font-semibold text-sm flex items-center gap-1.5"
+                >
+                  <Trash2 className="w-4 h-4" aria-hidden="true" />
+                  <span>Eliminar</span>
+                </button>
+              </div>
+            </article>
+          );
+        };
+
+        return (
+          <div className="space-y-6">
+            {activeAppointments.length === 0 ? (
+              <div className="nido-card bg-white rounded-3xl border border-[#E6E1D6] p-8 text-center">
+                <HeartPulse
+                  className="w-10 h-10 text-[#2B5B84] mx-auto mb-3"
+                  aria-hidden="true"
+                />
+                <p className="nido-subtitle text-xl font-bold text-[#1C2522]">
+                  {finishedAppointments.length > 0
+                    ? 'No hay turnos médicos próximos'
+                    : 'No hay turnos médicos registrados'}
+                </p>
+                {finishedAppointments.length > 0 && (
+                  <p className="nido-body text-base text-[#4B5853] mt-1">
+                    Podés consultar o borrar turnos anteriores en Finalizados / Historial.
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {activeAppointments.map((appt) =>
+                  renderAppointmentCard(appt, false)
+                )}
+              </div>
+            )}
+
+            <FinishedHistoryAccordion count={finishedAppointments.length}>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {finishedAppointments.map((appt) =>
+                  renderAppointmentCard(appt, true)
+                )}
+              </div>
+            </FinishedHistoryAccordion>
+          </div>
+        );
+      })()}
 
       {/* Modal Agregar / Editar Turno Médico */}
       {formOpen && isAdmin && (

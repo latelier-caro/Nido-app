@@ -23,6 +23,11 @@ import {
   formatSpanishDateLong,
   getUpcomingBirthdays,
 } from '../../utils/dateUtils';
+import {
+  formatTaskAssigneesLabel,
+  isTaskVisibleForMember,
+  resolveTaskAssignees,
+} from '../../utils/taskUtils';
 import { MemberAvatar } from '../common/UIPrimitives';
 
 interface TodayDashboardProps {
@@ -55,7 +60,9 @@ export function TodayDashboard({
     .slice(0, 2);
 
   const pendingTasks = dataset.tasks.filter((t) => !t.completed);
-  const myPendingTasks = pendingTasks.filter((t) => t.assignedToId === activeMember.id);
+  const myPendingTasks = pendingTasks.filter((t) =>
+    isTaskVisibleForMember(t, activeMember.id)
+  );
   const displayTasks =
     myPendingTasks.length > 0 ? myPendingTasks.slice(0, 3) : pendingTasks.slice(0, 3);
 
@@ -242,7 +249,8 @@ export function TodayDashboard({
                         <MemberAvatar member={patient} size="sm" />
                         <div>
                           <p className="nido-meta text-sm font-bold text-[#2B5B84] tabular-nums">
-                            {formatShortDayLabel(appt.date)} · {appt.time} hs
+                            {formatShortDayLabel(appt.date)}
+                            {appt.time ? ` · ${appt.time} hs` : ''}
                           </p>
                           <h3 className="nido-body text-lg font-bold text-[#1C2522]">
                             {patient?.name}: {appt.specialty}
@@ -300,8 +308,16 @@ export function TodayDashboard({
             ) : (
               <div className="space-y-3">
                 {displayTasks.map((task) => {
-                  const owner = getMember(task.assignedToId);
-                  const canToggle = isAdmin || task.assignedToId === activeMember.id;
+                  const { isAny, assignedMembers } = resolveTaskAssignees(
+                    task,
+                    dataset.members
+                  );
+                  const assigneesLabel = formatTaskAssigneesLabel(
+                    task,
+                    dataset.members
+                  );
+                  const canToggle =
+                    isAdmin || isTaskVisibleForMember(task, activeMember.id);
                   return (
                     <button
                       key={task.id}
@@ -321,8 +337,10 @@ export function TodayDashboard({
                         <p className="nido-body text-base font-bold text-[#1C2522] truncate">
                           {task.title}
                         </p>
-                        <p className="nido-meta text-sm text-[#4B5853]">
-                          Encargado: {owner?.name || 'Familia'}
+                        <p className="nido-meta text-sm text-[#4B5853] truncate">
+                          {isAny
+                            ? 'Abierta: Cualquiera'
+                            : `${assignedMembers.length > 1 ? 'Encargados' : 'Encargado'}: ${assigneesLabel}`}
                           {task.dueLabel ? ` · ${task.dueLabel}` : ''}
                         </p>
                       </div>

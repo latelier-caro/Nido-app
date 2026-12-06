@@ -3,6 +3,7 @@ import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
+  Clock,
   List,
   MapPin,
   Pencil,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { getTodayIso, MEMBER_COLORS } from '../../data/seedData';
+import { useNowTick } from '../../hooks/useNowTick';
 import type {
   EventCategory,
   FamilyEvent,
@@ -22,8 +24,14 @@ import {
   getMonthCalendarCells,
   getMonthYearLabel,
   getUpcomingBirthdays,
+  isDateTimePast,
 } from '../../utils/dateUtils';
-import { ConfirmDialog, MemberAvatar } from '../common/UIPrimitives';
+import { isMedicalEventText } from '../../utils/medicalDetection';
+import {
+  ConfirmDialog,
+  FinishedHistoryAccordion,
+  MemberAvatar,
+} from '../common/UIPrimitives';
 
 interface CalendarModuleProps {
   members: FamilyMember[];
@@ -50,8 +58,8 @@ export function CalendarModule({
   onDeleteEvent,
 }: CalendarModuleProps) {
   const isAdmin = activeMember.role === 'admin';
+  const now = useNowTick();
   const todayIso = getTodayIso();
-  const now = new Date();
 
   const [viewMode, setViewMode] = useState<'agenda' | 'mensual'>('agenda');
   const [monthYear, setMonthYear] = useState({
@@ -79,15 +87,40 @@ export function CalendarModule({
     `${a.date} ${a.time || ''}`.localeCompare(`${b.date} ${b.time || ''}`)
   );
 
-  // Agrupar eventos por día para la agenda cronológica
-  const eventsByDate = sortedEvents.reduce<Record<string, FamilyEvent[]>>((acc, ev) => {
-    if (!acc[ev.date]) acc[ev.date] = [];
-    acc[ev.date].push(ev);
-    return acc;
-  }, {});
+  const activeEvents = sortedEvents.filter(
+    (ev) => !isDateTimePast(ev.date, ev.time, now)
+  );
+  const finishedEvents = sortedEvents
+    .filter((ev) => isDateTimePast(ev.date, ev.time, now))
+    .reverse();
+
+  // Agrupar eventos por día para la agenda cronológica (incluye todos para puntos mensuales y activos para la lista principal)
+  const eventsByDate = sortedEvents.reduce<Record<string, FamilyEvent[]>>(
+    (acc, ev) => {
+      if (!acc[ev.date]) acc[ev.date] = [];
+      acc[ev.date].push(ev);
+      return acc;
+    },
+    {}
+  );
+
+  const activeEventsByDate = activeEvents.reduce<Record<string, FamilyEvent[]>>(
+    (acc, ev) => {
+      if (!acc[ev.date]) acc[ev.date] = [];
+      acc[ev.date].push(ev);
+      return acc;
+    },
+    {}
+  );
 
   const monthCells = getMonthCalendarCells(monthYear.year, monthYear.month);
   const selectedDayEvents = sortedEvents.filter((e) => e.date === selectedDayIso);
+  const activeSelectedDayEvents = selectedDayEvents.filter(
+    (ev) => !isDateTimePast(ev.date, ev.time, now)
+  );
+  const finishedSelectedDayEvents = selectedDayEvents.filter((ev) =>
+    isDateTimePast(ev.date, ev.time, now)
+  );
 
   function openNewForm() {
     setEditing(null);
@@ -149,16 +182,14 @@ export function CalendarModule({
           </p>
         </div>
 
-        {isAdmin && (
-          <button
-            type="button"
-            onClick={openNewForm}
-            className="nido-btn min-h-[50px] px-5 py-3 rounded-2xl bg-[#2D6A4F] hover:bg-[#23543E] text-white font-semibold text-base flex items-center gap-2 self-start sm:self-auto whitespace-nowrap shrink-0"
-          >
-            <Plus className="w-5 h-5" aria-hidden="true" />
-            <span>Agregar evento</span>
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={openNewForm}
+          className="nido-btn min-h-[50px] px-5 py-3 rounded-2xl bg-[#2D6A4F] hover:bg-[#23543E] text-white font-semibold text-base flex items-center gap-2 self-start sm:self-auto whitespace-nowrap shrink-0"
+        >
+          <Plus className="w-5 h-5" aria-hidden="true" />
+          <span>Agregar evento</span>
+        </button>
       </div>
 
       {/* Widget destacado de Cumpleaños */}
@@ -241,14 +272,21 @@ export function CalendarModule({
 
       {viewMode === 'agenda' ? (
         <div className="space-y-6">
-          {Object.keys(eventsByDate).length === 0 ? (
+          {Object.keys(activeEventsByDate).length === 0 ? (
             <div className="nido-card bg-white rounded-3xl border border-[#E6E1D6] p-8 text-center">
               <p className="nido-subtitle text-xl font-bold text-[#1C2522]">
-                Todavía no hay eventos cargados
+                {finishedEvents.length > 0
+                  ? 'No hay eventos próximos o activos'
+                  : 'Todavía no hay eventos cargados'}
               </p>
+              {finishedEvents.length > 0 && (
+                <p className="nido-body text-base text-[#4B5853] mt-1">
+                  Podés revisar los eventos pasados en Finalizados / Historial.
+                </p>
+              )}
             </div>
           ) : (
-            Object.entries(eventsByDate).map(([dayIso, dayEvents]) => (
+            Object.entries(activeEventsByDate).map(([dayIso, dayEvents]) => (
               <section key={dayIso} className="space-y-3">
                 <h2 className="nido-subtitle text-xl font-bold text-[#2D6A4F] px-1">
                   {formatSpanishDateLong(dayIso)}
@@ -260,10 +298,11 @@ export function CalendarModule({
                     const colorCfg = member
                       ? MEMBER_COLORS[member.color]
                       : MEMBER_COLORS.sage;
+
                     return (
                       <article
                         key={ev.id}
-                        className="nido-card bg-white rounded-3xl border border-[#E6E1D6] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                        className="nido-card rounded-3xl border bg-white border-[#E6E1D6] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors"
                       >
                         <div className="flex items-start gap-4">
                           <div
@@ -278,12 +317,14 @@ export function CalendarModule({
                                   className={`w-3 h-3 rounded-full ${colorCfg.dot}`}
                                   aria-hidden="true"
                                 />
-                                {member?.name || 'Familia'}
+                                <span translate="no" className="notranslate">
+                                  {member?.name || 'Familia'}
+                                </span>
                               </span>
                               <span aria-hidden="true">·</span>
                               <span>{CATEGORY_LABELS[ev.category]}</span>
                             </div>
-                            <h3 className="nido-subtitle text-xl font-bold text-[#1C2522] mt-1">
+                            <h3 className="nido-subtitle text-xl font-bold mt-1 text-[#1C2522]">
                               {ev.title}
                             </h3>
                             {ev.location && (
@@ -300,8 +341,8 @@ export function CalendarModule({
                           </div>
                         </div>
 
-                        {isAdmin && (
-                          <div className="flex items-center gap-2 shrink-0">
+                        <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                          {isAdmin && (
                             <button
                               type="button"
                               onClick={() => openEditForm(ev)}
@@ -310,16 +351,16 @@ export function CalendarModule({
                               <Pencil className="w-4 h-4" aria-hidden="true" />
                               <span>Editar</span>
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDelete(ev)}
-                              className="min-h-[44px] px-4 py-2 rounded-xl border border-[#F5C2BE] bg-[#FEF3F2] hover:bg-[#FDE4E1] text-[#B42318] font-semibold text-sm flex items-center gap-1.5"
-                            >
-                              <Trash2 className="w-4 h-4" aria-hidden="true" />
-                              <span>Eliminar</span>
-                            </button>
-                          </div>
-                        )}
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDelete(ev)}
+                            className="min-h-[44px] px-4 py-2 rounded-xl border border-[#F5C2BE] bg-[#FEF3F2] hover:bg-[#FDE4E1] text-[#B42318] font-semibold text-sm flex items-center gap-1.5"
+                          >
+                            <Trash2 className="w-4 h-4" aria-hidden="true" />
+                            <span>Eliminar</span>
+                          </button>
+                        </div>
                       </article>
                     );
                   })}
@@ -327,6 +368,76 @@ export function CalendarModule({
               </section>
             ))
           )}
+
+          <FinishedHistoryAccordion count={finishedEvents.length}>
+            <div className="space-y-3">
+              {finishedEvents.map((ev) => {
+                const member = getMember(ev.memberId);
+                const colorCfg = member
+                  ? MEMBER_COLORS[member.color]
+                  : MEMBER_COLORS.sage;
+
+                return (
+                  <article
+                    key={ev.id}
+                    className="nido-card rounded-3xl border bg-white/80 border-[#D4CEC2] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 opacity-90"
+                  >
+                    <div className="flex items-start gap-4">
+                      <div className="w-12 h-12 rounded-2xl bg-[#E7E2D8] text-[#3B4440] flex items-center justify-center shrink-0 font-bold text-base tabular-nums">
+                        {ev.time || 'Día'}
+                      </div>
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-[#4B5853]">
+                          <span className="inline-flex items-center gap-1.5 text-[#1C2522]">
+                            <span
+                              className={`w-3 h-3 rounded-full ${colorCfg.dot}`}
+                              aria-hidden="true"
+                            />
+                            <span translate="no" className="notranslate">
+                              {member?.name || 'Familia'}
+                            </span>
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span>{formatSpanishDateLong(ev.date)}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>{CATEGORY_LABELS[ev.category]}</span>
+                          <span className="inline-flex items-center gap-1 rounded-lg bg-[#E7E2D8] text-[#3B4440] px-2.5 py-0.5 text-xs font-bold">
+                            <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Finalizado</span>
+                          </span>
+                        </div>
+                        <h3 className="nido-subtitle text-xl font-bold mt-1 text-[#3F4A46]">
+                          {ev.title}
+                        </h3>
+                        {ev.location && (
+                          <p className="nido-body text-base text-[#4B5853] flex items-center gap-1.5 mt-1">
+                            <MapPin className="w-4 h-4 shrink-0" aria-hidden="true" />
+                            <span>{ev.location}</span>
+                          </p>
+                        )}
+                        {ev.notes && (
+                          <p className="nido-meta text-sm text-[#4B5853] mt-1">
+                            {ev.notes}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDelete(ev)}
+                        className="min-h-[44px] px-4 py-2 rounded-xl border border-[#F5C2BE] bg-[#FEF3F2] hover:bg-[#FDE4E1] text-[#B42318] font-semibold text-sm flex items-center gap-1.5"
+                      >
+                        <Trash2 className="w-4 h-4" aria-hidden="true" />
+                        <span>Eliminar</span>
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </FinishedHistoryAccordion>
         </div>
       ) : (
         /* Vista Mensual */
@@ -413,40 +524,108 @@ export function CalendarModule({
             <h3 className="nido-subtitle text-xl font-bold text-[#1C2522]">
               {formatSpanishDateLong(selectedDayIso)}
             </h3>
-            {selectedDayEvents.length === 0 ? (
+            {activeSelectedDayEvents.length === 0 ? (
               <p className="nido-body text-base text-[#4B5853]">
-                No hay eventos agendados para este día.
+                {finishedSelectedDayEvents.length > 0
+                  ? 'No hay eventos próximos para este día.'
+                  : 'No hay eventos agendados para este día.'}
               </p>
             ) : (
               <div className="space-y-3">
-                {selectedDayEvents.map((ev) => {
+                {activeSelectedDayEvents.map((ev) => {
                   const m = getMember(ev.memberId);
                   return (
                     <div
                       key={ev.id}
-                      className="p-4 rounded-2xl bg-[#FBF9F5] border border-[#E6E1D6] space-y-2"
+                      className="p-4 rounded-2xl border space-y-2.5 transition-colors bg-[#FBF9F5] border-[#E6E1D6]"
                     >
-                      <div className="flex items-center gap-2">
-                        <MemberAvatar member={m} size="sm" />
-                        <span className="text-sm font-bold text-[#1C2522]">
-                          {m?.name} · {ev.time || 'Todo el día'}
-                        </span>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <MemberAvatar member={m} size="sm" />
+                          <span className="text-sm font-bold text-[#1C2522]">
+                            <span translate="no" className="notranslate">
+                              {m?.name}
+                            </span>{' '}
+                            · {ev.time || 'Todo el día'}
+                          </span>
+                        </div>
                       </div>
-                      <p className="text-base font-bold text-[#1C2522]">{ev.title}</p>
+                      <p className="text-base font-bold text-[#1C2522]">
+                        {ev.title}
+                      </p>
                       {ev.location && (
                         <p className="text-sm text-[#4B5853]">{ev.location}</p>
                       )}
+                      <div className="flex justify-end pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDelete(ev)}
+                          className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#F5C2BE] bg-[#FEF3F2] hover:bg-[#FDE4E1] text-[#B42318] font-semibold text-sm flex items-center gap-1.5"
+                        >
+                          <Trash2 className="w-4 h-4" aria-hidden="true" />
+                          <span>Eliminar</span>
+                        </button>
+                      </div>
                     </div>
                   );
                 })}
               </div>
             )}
+
+            <FinishedHistoryAccordion
+              count={finishedSelectedDayEvents.length}
+              compact
+            >
+              <div className="space-y-3">
+                {finishedSelectedDayEvents.map((ev) => {
+                  const m = getMember(ev.memberId);
+                  return (
+                    <div
+                      key={ev.id}
+                      className="p-4 rounded-2xl border space-y-2.5 bg-white/80 border-[#D4CEC2] opacity-90"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <MemberAvatar member={m} size="sm" />
+                          <span className="text-sm font-bold text-[#1C2522]">
+                            <span translate="no" className="notranslate">
+                              {m?.name}
+                            </span>{' '}
+                            · {ev.time || 'Todo el día'}
+                          </span>
+                        </div>
+                        <span className="inline-flex items-center gap-1 rounded-lg bg-[#E7E2D8] text-[#3B4440] px-2 py-0.5 text-xs font-bold">
+                          <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Finalizado</span>
+                        </span>
+                      </div>
+                      <p className="text-base font-bold text-[#3F4A46]">
+                        {ev.title}
+                      </p>
+                      {ev.location && (
+                        <p className="text-sm text-[#4B5853]">{ev.location}</p>
+                      )}
+                      <div className="flex justify-end pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDelete(ev)}
+                          className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#F5C2BE] bg-[#FEF3F2] hover:bg-[#FDE4E1] text-[#B42318] font-semibold text-sm flex items-center gap-1.5"
+                        >
+                          <Trash2 className="w-4 h-4" aria-hidden="true" />
+                          <span>Eliminar</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </FinishedHistoryAccordion>
           </div>
         </div>
       )}
 
       {/* Modal Agregar / Editar Evento */}
-      {formOpen && isAdmin && (
+      {formOpen && (isAdmin || !editing) && (
         <div
           role="dialog"
           aria-modal="true"
@@ -569,6 +748,15 @@ export function CalendarModule({
                   className="w-full min-h-[50px] px-4 py-2.5 rounded-2xl border border-[#D4CEC2] bg-[#FBF9F5] text-base"
                 />
               </div>
+
+              {!editing && isMedicalEventText(title, notes) && (
+                <div
+                  role="status"
+                  className="rounded-2xl border border-[#A6C8E5] bg-[#EBF3FA] px-4 py-3 text-sm font-semibold text-[#163652]"
+                >
+                  Parece un turno médico: al guardar se enviará directamente a la sección Salud y Turnos Médicos.
+                </div>
+              )}
 
               <div className="flex justify-end gap-3 pt-3">
                 <button

@@ -147,6 +147,12 @@ function sanitizePayload(
   if (typeof clean.relation === 'string') clean.relation = clampString(clean.relation, 50);
   if (typeof clean.dueLabel === 'string') clean.dueLabel = clampString(clean.dueLabel, 80);
   if (typeof clean.occasion === 'string') clean.occasion = clampString(clean.occasion, 80);
+  if (typeof clean.completedByName === 'string') {
+    clean.completedByName = clampString(clean.completedByName, 80);
+  }
+  if (typeof clean.completedAt === 'string') {
+    clean.completedAt = clampString(clean.completedAt, 64);
+  }
   return clean;
 }
 
@@ -506,7 +512,7 @@ export function subscribeToFamilyDataset(
         const nextDraw = docSnap.exists()
           ? ({ ...(docSnap.data() as object), id: docSnap.id } as SantaDrawState)
           : null;
-        const prevWinnerId = state.santaDraw?.winnerId ?? null;
+        const prevDrawnAt = state.santaDraw?.drawnAt ?? null;
         state.santaDraw = nextDraw;
 
         if (isInitialSantaSnapshot) {
@@ -515,7 +521,8 @@ export function subscribeToFamilyDataset(
           onRemoteChange &&
           nextDraw &&
           nextDraw.winnerId &&
-          nextDraw.winnerId !== prevWinnerId &&
+          nextDraw.drawnAt &&
+          nextDraw.drawnAt !== prevDrawnAt &&
           !docSnap.metadata.hasPendingWrites
         ) {
           onRemoteChange({
@@ -662,9 +669,12 @@ export async function toggleSantaCandidate(
         ? (snap.data() as SantaDrawState)
         : null;
 
-      if (existingData?.winnerId) {
+      const existingSpinCount =
+        typeof existingData?.spinCount === 'number' ? existingData.spinCount : 0;
+
+      if (existingData?.winnerId || existingSpinCount > 0) {
         return {
-          joined: existingData.candidateIds.includes(memberId),
+          joined: existingData?.candidateIds.includes(memberId) ?? false,
           locked: true,
         };
       }
@@ -684,6 +694,7 @@ export async function toggleSantaCandidate(
         candidateIds: nextIds,
         winnerId: null,
         drawnAt: null,
+        spinCount: 0,
         updatedById: updatedById ?? memberId,
       });
 
@@ -700,23 +711,44 @@ export async function saveSantaWinner(
   candidateIds: string[],
   winnerId: string,
   updatedById?: string
-): Promise<void> {
+): Promise<{ saved: boolean; spinCount: number }> {
   const drawRef = doc(db, FIRESTORE_COLLECTIONS.santaDraws, familyId);
   const path = `${FIRESTORE_COLLECTIONS.santaDraws}/${familyId}`;
   const currentYear = new Date().getFullYear();
 
-  const payload = sanitizePayload(FIRESTORE_COLLECTIONS.santaDraws, {
-    id: familyId,
-    familyId,
-    year: currentYear,
-    candidateIds: candidateIds.slice(0, 30),
-    winnerId,
-    drawnAt: new Date().toISOString(),
-    updatedById: updatedById ?? winnerId,
-  });
-
   try {
-    await setDoc(drawRef, payload);
+    return await runTransaction(db, async (tx) => {
+      const snap = await tx.get(drawRef);
+      const existingData = snap.exists()
+        ? (snap.data() as SantaDrawState)
+        : null;
+
+      const currentSpinCount =
+        typeof existingData?.spinCount === 'number'
+          ? existingData.spinCount
+          : existingData?.winnerId
+          ? 1
+          : 0;
+
+      if (currentSpinCount >= 2) {
+        return { saved: false, spinCount: currentSpinCount };
+      }
+
+      const nextSpinCount = currentSpinCount + 1;
+      const payload = sanitizePayload(FIRESTORE_COLLECTIONS.santaDraws, {
+        id: familyId,
+        familyId,
+        year: existingData?.year || currentYear,
+        candidateIds: candidateIds.slice(0, 30),
+        winnerId,
+        drawnAt: new Date().toISOString(),
+        spinCount: nextSpinCount,
+        updatedById: updatedById ?? winnerId,
+      });
+
+      tx.set(drawRef, payload);
+      return { saved: true, spinCount: nextSpinCount };
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
@@ -738,6 +770,7 @@ export async function resetSantaDraw(
     candidateIds: candidateIds.slice(0, 30),
     winnerId: null,
     drawnAt: null,
+    spinCount: 0,
     updatedById: updatedById ?? null,
   });
 

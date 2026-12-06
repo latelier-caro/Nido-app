@@ -132,3 +132,27 @@ export function getMonthYearLabel(year: number, monthIndex: number): string {
   const m = MONTHS_ES[monthIndex];
   return `${m.charAt(0).toUpperCase() + m.slice(1)} ${year}`;
 }
+
+/**
+ * Compara una fecha YYYY-MM-DD y hora opcional HH:mm con la hora actual.
+ * Si no tiene hora asignada (ej. eventos de todo el día), finaliza al terminar el día.
+ */
+export function isDateTimePast(
+  dateIso: string,
+  timeStr?: string | null,
+  now: Date = new Date()
+): boolean {
+  if (!dateIso || typeof dateIso !== 'string') return false;
+  const parts = dateIso.split('-').map(Number);
+  if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) return false;
+  const [y, m, d] = parts;
+
+  if (timeStr && /^\d{1,2}:\d{2}/.test(timeStr.trim())) {
+    const [hh, mm] = timeStr.trim().split(':').map(Number);
+    const target = new Date(y, m - 1, d, hh || 0, mm || 0, 0, 0);
+    return now.getTime() > target.getTime();
+  }
+
+  const endOfDay = new Date(y, m - 1, d, 23, 59, 59, 999);
+  return now.getTime() > endOfDay.getTime();
+}

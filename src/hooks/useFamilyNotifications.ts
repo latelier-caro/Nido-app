@@ -163,7 +163,11 @@ export function useFamilyNotifications(
           ? ((data.companionId as string | undefined) ??
             (data.patientId as string | undefined))
           : collectionName === 'tasks'
-          ? (data.assignedToId as string | undefined)
+          ? Array.isArray(data.assignedTo) &&
+            typeof data.assignedTo[0] === 'string' &&
+            data.assignedTo[0] !== 'any'
+            ? (data.assignedTo[0] as string)
+            : (data.assignedToId as string | undefined)
           : undefined;
 
       const actorId =

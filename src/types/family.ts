@@ -119,8 +119,11 @@ export interface HouseholdTask {
   familyId: string;
   title: string;
   frequency: TaskFrequency;
-  assignedToId: string;
+  assignedTo?: string[]; // ['any'] para Cualquiera, o IDs de integrantes
+  assignedToId?: string | null; // Compatibilidad con tareas anteriores
   completed: boolean;
+  completedByName?: string | null;
+  completedAt?: string | null;
   dueLabel?: string; // ej: "Hoy", "Lunes y Jueves"
   updatedById?: string;
 }
@@ -132,6 +135,7 @@ export interface SantaDrawState {
   candidateIds: string[];
   winnerId: string | null;
   drawnAt: string | null;
+  spinCount?: number;
   updatedById?: string | null;
 }
 
