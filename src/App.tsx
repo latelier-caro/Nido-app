@@ -6,7 +6,7 @@ import { ToastContainer } from './components/common/UIPrimitives';
 import { TodayDashboard } from './components/dashboard/TodayDashboard';
 import { AppLayout } from './components/layout/AppLayout';
 import { CalendarModule } from './components/modules/CalendarModule';
-import { ListsModule } from './components/modules/ListsModule';
+import { ListsModule, type ListsSubTab } from './components/modules/ListsModule';
 import { MedicalModule } from './components/modules/MedicalModule';
 import { TasksModule } from './components/modules/TasksModule';
 import { TransportsModule } from './components/modules/TransportsModule';
@@ -54,9 +54,13 @@ export default function App() {
     toggleTask,
     saveTask,
     deleteTask,
+    toggleSantaCandidate,
+    saveSantaWinner,
+    resetSantaDraw,
   } = useFamilyData();
 
   const [activeSection, setActiveSection] = useState<AppSection>('inicio');
+  const [listsSubTab, setListsSubTab] = useState<ListsSubTab>('super');
 
   if (!authReady || (session && dataLoading)) {
     return (
@@ -113,6 +117,10 @@ export default function App() {
               dataset={dataset}
               activeMember={activeMember}
               onNavigate={setActiveSection}
+              onOpenSantaRaffle={() => {
+                setListsSubTab('papanoel');
+                setActiveSection('listas');
+              }}
               onClaimTransport={claimTransport}
               onToggleTask={toggleTask}
             />
@@ -157,13 +165,19 @@ export default function App() {
               members={dataset.members}
               shoppingList={dataset.shoppingList}
               giftList={dataset.giftList}
+              santaDraw={dataset.santaDraw}
               activeMember={activeMember}
+              activeSubTab={listsSubTab}
+              onChangeSubTab={setListsSubTab}
               onAddShoppingItem={addShoppingItem}
               onToggleShoppingItem={toggleShoppingItem}
               onDeleteShoppingItem={deleteShoppingItem}
               onClearCheckedShopping={clearCheckedShoppingItems}
               onSaveGiftItem={saveGiftItem}
               onDeleteGiftItem={deleteGiftItem}
+              onToggleSantaCandidate={toggleSantaCandidate}
+              onSaveSantaWinner={saveSantaWinner}
+              onResetSantaDraw={resetSantaDraw}
             />
           )}
 

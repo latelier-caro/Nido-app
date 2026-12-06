@@ -460,5 +460,6 @@ export function createSeedFamilyDataset(familyId = 'familia-demo', email = 'fami
         dueLabel: 'Hoy a la noche',
       },
     ],
+    santaDraw: null,
   };
 }

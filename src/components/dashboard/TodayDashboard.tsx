@@ -1,6 +1,7 @@
 import {
   AlertCircle,
   ArrowRight,
+  Award,
   Cake,
   CalendarDays,
   Car,
@@ -28,6 +29,7 @@ interface TodayDashboardProps {
   dataset: FamilyDataset;
   activeMember: FamilyMember;
   onNavigate: (section: AppSection) => void;
+  onOpenSantaRaffle: () => void;
   onClaimTransport: (transportId: string, memberId: string) => Promise<void>;
   onToggleTask: (taskId: string) => Promise<void>;
 }
@@ -36,6 +38,7 @@ export function TodayDashboard({
   dataset,
   activeMember,
   onNavigate,
+  onOpenSantaRaffle,
   onClaimTransport,
   onToggleTask,
 }: TodayDashboardProps) {
@@ -59,6 +62,13 @@ export function TodayDashboard({
   const pendingGroceries = dataset.shoppingList.filter((i) => !i.checked);
   const todayEvents = dataset.events.filter((e) => e.date === todayIso);
   const nextBirthday = getUpcomingBirthdays(dataset.members)[0];
+
+  const santaWinner = dataset.santaDraw?.winnerId
+    ? dataset.members.find((m) => m.id === dataset.santaDraw?.winnerId) || null
+    : null;
+  const santaCandidateCount = (dataset.santaDraw?.candidateIds || []).filter((id) =>
+    dataset.members.some((m) => m.id === id)
+  ).length;
 
   const getMember = (id?: string | null) =>
     dataset.members.find((m) => m.id === id) || null;
@@ -408,6 +418,40 @@ export function TodayDashboard({
           </button>
         </section>
       </div>
+
+      {/* Tarjeta navideña: Acceso directo al Sorteo de Papá Noel */}
+      <section
+        aria-label="Sorteo de Papá Noel"
+        className="nido-card bg-white rounded-3xl border border-[#E6E1D6] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+      >
+        <div className="flex items-center gap-4">
+          <div className="w-12 h-12 rounded-2xl bg-[#FEF4E6] text-[#B42318] flex items-center justify-center shrink-0">
+            <Award className="w-6 h-6" aria-hidden="true" />
+          </div>
+          <div>
+            <h2 className="nido-subtitle text-xl font-bold text-[#1C2522]">
+              Sorteo de Papá Noel
+            </h2>
+            <p className="nido-body text-base text-[#4B5853]">
+              {santaWinner ? (
+                <>
+                  ¡<span translate="no" className="font-bold text-[#1C2522] notranslate">{santaWinner.name}</span> será Papá Noel esta Navidad {dataset.santaDraw?.year}!
+                </>
+              ) : (
+                `${santaCandidateCount} postulados · Postulate y girá la ruleta en tiempo real.`
+              )}
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={onOpenSantaRaffle}
+          className="nido-btn min-h-[48px] px-5 py-2.5 rounded-2xl bg-[#B42318] hover:bg-[#931C13] text-white font-semibold text-base flex items-center justify-center gap-2 shrink-0 whitespace-nowrap"
+        >
+          <span>Abrir Sorteo de Papá Noel</span>
+          <ArrowRight className="w-5 h-5" aria-hidden="true" />
+        </button>
+      </section>
     </div>
   );
 }

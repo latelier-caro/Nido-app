@@ -125,6 +125,16 @@ export interface HouseholdTask {
   updatedById?: string;
 }
 
+export interface SantaDrawState {
+  id: string;
+  familyId: string;
+  year: number;
+  candidateIds: string[];
+  winnerId: string | null;
+  drawnAt: string | null;
+  updatedById?: string | null;
+}
+
 export interface FamilyDataset {
   family: Family;
   members: FamilyMember[];
@@ -135,6 +145,7 @@ export interface FamilyDataset {
   shoppingList: ShoppingItem[];
   giftList: GiftItem[];
   tasks: HouseholdTask[];
+  santaDraw: SantaDrawState | null;
 }
 
 export interface ToastNotification {

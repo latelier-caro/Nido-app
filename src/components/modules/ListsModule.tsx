@@ -1,4 +1,6 @@
 import {
+  ArrowRight,
+  Award,
   CheckSquare,
   Gift,
   Plus,
@@ -13,16 +15,23 @@ import type {
   FamilyMember,
   GiftItem,
   GiftStatus,
+  SantaDrawState,
   ShoppingItem,
 } from '../../types/family';
 import { formatCurrencyARS } from '../../utils/dateUtils';
 import { ConfirmDialog, MemberAvatar } from '../common/UIPrimitives';
+import { SantaRaffleCard } from './SantaRaffleCard';
+
+export type ListsSubTab = 'super' | 'navidad' | 'papanoel' | 'regalos';
 
 interface ListsModuleProps {
   members: FamilyMember[];
   shoppingList: ShoppingItem[];
   giftList: GiftItem[];
+  santaDraw: SantaDrawState | null;
   activeMember: FamilyMember;
+  activeSubTab?: ListsSubTab;
+  onChangeSubTab?: (tab: ListsSubTab) => void;
   onAddShoppingItem: (name: string, addedById: string) => Promise<void>;
   onToggleShoppingItem: (itemId: string) => Promise<void>;
   onDeleteShoppingItem: (itemId: string) => Promise<void>;
@@ -31,6 +40,9 @@ interface ListsModuleProps {
     gift: Omit<GiftItem, 'id' | 'familyId'> & { id?: string }
   ) => Promise<void>;
   onDeleteGiftItem: (giftId: string) => Promise<void>;
+  onToggleSantaCandidate: (memberId: string) => Promise<void>;
+  onSaveSantaWinner: (candidateIds: string[], winnerId: string) => Promise<void>;
+  onResetSantaDraw: () => Promise<void>;
 }
 
 const QUICK_GROCERIES = ['Leche', 'Pan', 'Frutas', 'Carne', 'Huevos', 'Agua'];
@@ -39,16 +51,27 @@ export function ListsModule({
   members,
   shoppingList,
   giftList,
+  santaDraw,
   activeMember,
+  activeSubTab,
+  onChangeSubTab,
   onAddShoppingItem,
   onToggleShoppingItem,
   onDeleteShoppingItem,
   onClearCheckedShopping,
   onSaveGiftItem,
   onDeleteGiftItem,
+  onToggleSantaCandidate,
+  onSaveSantaWinner,
+  onResetSantaDraw,
 }: ListsModuleProps) {
   const isAdmin = activeMember.role === 'admin';
-  const [subTab, setSubTab] = useState<'super' | 'navidad' | 'regalos'>('super');
+  const [internalSubTab, setInternalSubTab] = useState<ListsSubTab>('super');
+  const subTab = activeSubTab ?? internalSubTab;
+  const setSubTab = (next: ListsSubTab) => {
+    setInternalSubTab(next);
+    onChangeSubTab?.(next);
+  };
 
   // Supermercado
   const [newProduct, setNewProduct] = useState('');
@@ -174,7 +197,7 @@ export function ListsModule({
           <button
             type="button"
             onClick={() => setSubTab('navidad')}
-            className={`min-h-[46px] px-4 py-2 rounded-xl font-semibold text-base flex items-center gap-2 transition-colors ${
+            className={`min-h-[46px] px-4 py-2 rounded-xl font-semibold text-base flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
               subTab === 'navidad'
                 ? 'bg-white text-[#1E4B37] shadow-xs'
                 : 'text-[#4B5853] hover:text-[#1C2522]'
@@ -185,8 +208,20 @@ export function ListsModule({
           </button>
           <button
             type="button"
+            onClick={() => setSubTab('papanoel')}
+            className={`min-h-[46px] px-4 py-2 rounded-xl font-semibold text-base flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
+              subTab === 'papanoel'
+                ? 'bg-white text-[#B42318] shadow-xs'
+                : 'text-[#4B5853] hover:text-[#1C2522]'
+            }`}
+          >
+            <Award className="w-5 h-5 text-[#B42318]" aria-hidden="true" />
+            <span>Papá Noel</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setSubTab('regalos')}
-            className={`min-h-[46px] px-4 py-2 rounded-xl font-semibold text-base flex items-center gap-2 transition-colors ${
+            className={`min-h-[46px] px-4 py-2 rounded-xl font-semibold text-base flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
               subTab === 'regalos'
                 ? 'bg-white text-[#1C2522] shadow-xs'
                 : 'text-[#4B5853] hover:text-[#1C2522]'
@@ -354,9 +389,49 @@ export function ListsModule({
             )}
           </section>
         </div>
+      ) : subTab === 'papanoel' ? (
+        <SantaRaffleCard
+          members={members}
+          activeMember={activeMember}
+          santaDraw={santaDraw}
+          onToggleCandidate={onToggleSantaCandidate}
+          onSaveWinner={onSaveSantaWinner}
+          onResetDraw={onResetSantaDraw}
+        />
       ) : subTab === 'navidad' ? (
         /* Sub-módulo Lista de Navidad */
         <div className="space-y-6">
+          {/* Acceso directo al Sorteo de Papá Noel */}
+          <section className="nido-card bg-[#FEF4E6] rounded-3xl border border-[#E6B87A] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-4">
+              <div className="w-12 h-12 rounded-2xl bg-white text-[#B42318] flex items-center justify-center shrink-0">
+                <Award className="w-6 h-6" aria-hidden="true" />
+              </div>
+              <div>
+                <h2 className="nido-subtitle text-xl font-bold text-[#5E3507]">
+                  Sorteo de Papá Noel
+                </h2>
+                <p className="nido-body text-sm sm:text-base text-[#7C460B]">
+                  {santaDraw?.winnerId && getMember(santaDraw.winnerId)
+                    ? `¡${getMember(santaDraw.winnerId)?.name} será Papá Noel esta Navidad ${santaDraw.year}!`
+                    : `${
+                        (santaDraw?.candidateIds || []).filter((id) =>
+                          members.some((m) => m.id === id)
+                        ).length
+                      } integrantes postulados · Postulate y girá la ruleta familiar.`}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSubTab('papanoel')}
+              className="nido-btn min-h-[48px] px-5 py-2.5 rounded-2xl bg-[#B42318] hover:bg-[#931C13] text-white font-semibold text-base flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
+            >
+              <span>Ir a la ruleta</span>
+              <ArrowRight className="w-5 h-5" aria-hidden="true" />
+            </button>
+          </section>
+
           {/* Formulario directo para sumar sugerencias de Navidad */}
           <section className="nido-card bg-white rounded-3xl border border-[#E6E1D6] p-6 space-y-5">
             <div className="flex items-start gap-3.5">

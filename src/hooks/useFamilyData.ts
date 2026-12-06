@@ -7,12 +7,15 @@ import {
   getRememberMePreference,
   registerFamilyAccount,
   removeEntity,
+  resetSantaDraw,
   saveEntity,
+  saveSantaWinner,
   signInFamily,
   signInWithGoogle,
   signOutFamily,
   subscribeToAuth,
   subscribeToFamilyDataset,
+  toggleSantaCandidate,
   type FamilyAuthSession,
 } from '../firebase/firebaseService';
 import type {
@@ -80,6 +83,7 @@ const EMPTY_DATASET: FamilyDataset = {
   shoppingList: [],
   giftList: [],
   tasks: [],
+  santaDraw: null,
 };
 
 export function useFamilyData() {
@@ -656,6 +660,90 @@ export function useFamilyData() {
     [persistRemote, showToast]
   );
 
+  // --- Sorteo de Papá Noel ---
+  const handleToggleSantaCandidate = useCallback(
+    async (memberId: string) => {
+      const familyId = session?.familyId || dataset.family.id;
+      if (!familyId) return;
+      try {
+        const result = await toggleSantaCandidate(
+          familyId,
+          memberId,
+          activeMemberId || memberId
+        );
+        if (result.locked) {
+          showToast(
+            'Ya hay un Papá Noel elegido. Reiniciá el sorteo para modificar los postulados.',
+            'info'
+          );
+        } else {
+          showToast(
+            result.joined
+              ? '¡Te postulaste para el sorteo de Papá Noel!'
+              : 'Te bajaste del sorteo de Papá Noel.',
+            'info'
+          );
+        }
+      } catch {
+        showToast(
+          'No se pudo actualizar tu postulación en Cloud Firestore.',
+          'warning'
+        );
+      }
+    },
+    [activeMemberId, dataset.family.id, session?.familyId, showToast]
+  );
+
+  const handleSaveSantaWinner = useCallback(
+    async (candidateIds: string[], winnerId: string) => {
+      const familyId = session?.familyId || dataset.family.id;
+      if (!familyId) return;
+      const ok = await persistRemote(() =>
+        saveSantaWinner(
+          familyId,
+          candidateIds,
+          winnerId,
+          activeMemberId || winnerId
+        )
+      );
+      if (ok) {
+        const winnerName =
+          dataset.members.find((m) => m.id === winnerId)?.name || 'Integrante';
+        showToast(`¡${winnerName} será Papá Noel esta Navidad!`);
+      }
+    },
+    [
+      activeMemberId,
+      dataset.family.id,
+      dataset.members,
+      persistRemote,
+      session?.familyId,
+      showToast,
+    ]
+  );
+
+  const handleResetSantaDraw = useCallback(async () => {
+    const familyId = session?.familyId || dataset.family.id;
+    if (!familyId) return;
+    const validIds = (dataset.santaDraw?.candidateIds || []).filter((id) =>
+      dataset.members.some((m) => m.id === id)
+    );
+    const ok = await persistRemote(() =>
+      resetSantaDraw(familyId, validIds, activeMemberId || undefined)
+    );
+    if (ok) {
+      showToast('Sorteo reiniciado. ¡Ya pueden volver a girar la ruleta!', 'info');
+    }
+  }, [
+    activeMemberId,
+    dataset.family.id,
+    dataset.members,
+    dataset.santaDraw?.candidateIds,
+    persistRemote,
+    session?.familyId,
+    showToast,
+  ]);
+
   return {
     session,
     authReady,
@@ -698,5 +786,8 @@ export function useFamilyData() {
     toggleTask,
     saveTask,
     deleteTask,
+    toggleSantaCandidate: handleToggleSantaCandidate,
+    saveSantaWinner: handleSaveSantaWinner,
+    resetSantaDraw: handleResetSantaDraw,
   };
 }

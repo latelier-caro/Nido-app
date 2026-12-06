@@ -242,6 +242,14 @@ export function useFamilyNotifications(
             ? 'se encargó del traslado'
             : 'actualizó el traslado';
         body = `${actorName} ${action}: "${transportTitle}"`;
+      } else if (collectionName === 'santaDraws') {
+        if (typeof data.winnerId !== 'string' || !data.winnerId) return;
+        const winnerName =
+          members.find((m) => m.id === data.winnerId)?.name || 'Un integrante';
+        const yearLabel =
+          typeof data.year === 'number' ? ` ${data.year}` : '';
+        title = 'Nido · Sorteo de Papá Noel';
+        body = `¡${winnerName} será Papá Noel esta Navidad${yearLabel}!`;
       } else {
         return;
       }

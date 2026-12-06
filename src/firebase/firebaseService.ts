@@ -17,6 +17,7 @@ import {
   getDocs,
   onSnapshot,
   query,
+  runTransaction,
   setDoc,
   where,
   writeBatch,
@@ -31,6 +32,7 @@ import type {
   GiftItem,
   HouseholdTask,
   MedicalAppointment,
+  SantaDrawState,
   ShoppingItem,
   TransportItem,
 } from '../types/family';
@@ -107,6 +109,7 @@ export const FIRESTORE_COLLECTIONS = {
   medicalAppointments: 'medicalAppointments',
   lists: 'lists',
   tasks: 'tasks',
+  santaDraws: 'santaDraws',
 } as const;
 
 function stripUndefined<T extends Record<string, unknown>>(obj: T): T {
@@ -445,10 +448,11 @@ export function subscribeToFamilyDataset(
     shoppingList: [],
     giftList: [],
     tasks: [],
+    santaDraw: null,
   };
 
   const settledSources = new Set<string>();
-  const TOTAL_SOURCES = 8;
+  const TOTAL_SOURCES = 9;
 
   const emit = (sourceKey: string) => {
     settledSources.add(sourceKey);
@@ -462,6 +466,9 @@ export function subscribeToFamilyDataset(
       shoppingList: [...state.shoppingList],
       giftList: [...state.giftList],
       tasks: [...state.tasks],
+      santaDraw: state.santaDraw
+        ? { ...state.santaDraw, candidateIds: [...state.santaDraw.candidateIds] }
+        : null,
     });
     if (settledSources.size >= TOTAL_SOURCES) {
       onReady?.();
@@ -486,6 +493,47 @@ export function subscribeToFamilyDataset(
           err,
           OperationType.GET,
           `${FIRESTORE_COLLECTIONS.families}/${familyId}`
+        );
+      }
+    )
+  );
+
+  let isInitialSantaSnapshot = true;
+  unsubscribers.push(
+    onSnapshot(
+      doc(db, FIRESTORE_COLLECTIONS.santaDraws, familyId),
+      (docSnap) => {
+        const nextDraw = docSnap.exists()
+          ? ({ ...(docSnap.data() as object), id: docSnap.id } as SantaDrawState)
+          : null;
+        const prevWinnerId = state.santaDraw?.winnerId ?? null;
+        state.santaDraw = nextDraw;
+
+        if (isInitialSantaSnapshot) {
+          isInitialSantaSnapshot = false;
+        } else if (
+          onRemoteChange &&
+          nextDraw &&
+          nextDraw.winnerId &&
+          nextDraw.winnerId !== prevWinnerId &&
+          !docSnap.metadata.hasPendingWrites
+        ) {
+          onRemoteChange({
+            collectionName: FIRESTORE_COLLECTIONS.santaDraws,
+            docId: docSnap.id,
+            changeType: 'modified',
+            data: { ...nextDraw },
+          });
+        }
+        emit('santaDraws');
+      },
+      (err) => {
+        onReady?.();
+        onError?.(err);
+        handleFirestoreError(
+          err,
+          OperationType.GET,
+          `${FIRESTORE_COLLECTIONS.santaDraws}/${familyId}`
         );
       }
     )
@@ -595,5 +643,107 @@ export async function removeEntity(
     await deleteDoc(doc(db, collectionName, id));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function toggleSantaCandidate(
+  familyId: string,
+  memberId: string,
+  updatedById?: string
+): Promise<{ joined: boolean; locked: boolean }> {
+  const drawRef = doc(db, FIRESTORE_COLLECTIONS.santaDraws, familyId);
+  const path = `${FIRESTORE_COLLECTIONS.santaDraws}/${familyId}`;
+  const currentYear = new Date().getFullYear();
+
+  try {
+    return await runTransaction(db, async (tx) => {
+      const snap = await tx.get(drawRef);
+      const existingData = snap.exists()
+        ? (snap.data() as SantaDrawState)
+        : null;
+
+      if (existingData?.winnerId) {
+        return {
+          joined: existingData.candidateIds.includes(memberId),
+          locked: true,
+        };
+      }
+
+      const currentIds = Array.isArray(existingData?.candidateIds)
+        ? existingData.candidateIds
+        : [];
+      const alreadyJoined = currentIds.includes(memberId);
+      const nextIds = alreadyJoined
+        ? currentIds.filter((id) => id !== memberId)
+        : [...currentIds, memberId].slice(0, 30);
+
+      const payload = sanitizePayload(FIRESTORE_COLLECTIONS.santaDraws, {
+        id: familyId,
+        familyId,
+        year: existingData?.year || currentYear,
+        candidateIds: nextIds,
+        winnerId: null,
+        drawnAt: null,
+        updatedById: updatedById ?? memberId,
+      });
+
+      tx.set(drawRef, payload);
+      return { joined: !alreadyJoined, locked: false };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function saveSantaWinner(
+  familyId: string,
+  candidateIds: string[],
+  winnerId: string,
+  updatedById?: string
+): Promise<void> {
+  const drawRef = doc(db, FIRESTORE_COLLECTIONS.santaDraws, familyId);
+  const path = `${FIRESTORE_COLLECTIONS.santaDraws}/${familyId}`;
+  const currentYear = new Date().getFullYear();
+
+  const payload = sanitizePayload(FIRESTORE_COLLECTIONS.santaDraws, {
+    id: familyId,
+    familyId,
+    year: currentYear,
+    candidateIds: candidateIds.slice(0, 30),
+    winnerId,
+    drawnAt: new Date().toISOString(),
+    updatedById: updatedById ?? winnerId,
+  });
+
+  try {
+    await setDoc(drawRef, payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function resetSantaDraw(
+  familyId: string,
+  candidateIds: string[],
+  updatedById?: string
+): Promise<void> {
+  const drawRef = doc(db, FIRESTORE_COLLECTIONS.santaDraws, familyId);
+  const path = `${FIRESTORE_COLLECTIONS.santaDraws}/${familyId}`;
+  const currentYear = new Date().getFullYear();
+
+  const payload = sanitizePayload(FIRESTORE_COLLECTIONS.santaDraws, {
+    id: familyId,
+    familyId,
+    year: currentYear,
+    candidateIds: candidateIds.slice(0, 30),
+    winnerId: null,
+    drawnAt: null,
+    updatedById: updatedById ?? null,
+  });
+
+  try {
+    await setDoc(drawRef, payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
